@@ -113,9 +113,21 @@ fi
 # ---------------------------------------------------------------------
 if [ "$UPDATE" = 0 ]; then
   say "1/8 Systempakete installieren"
-  # Unter Arch immer mit vollständigem Systemupdate (-Syu) installieren, nie nur einzelne Pakete
-  sudo pacman -Syu --needed --noconfirm \
-    python python-pip curl ca-certificates iproute2 bluez bluez-utils libpulse xdg-user-dirs base-devel git
+  # Nur fehlende Pakete nachinstallieren – KEIN Systemupdate. Das macht man unter Ryoku
+  # selbst mit «ryoku update»; scheitert es (z. B. an lib32-Paketen), darf das die JUKEBÜX nicht blockieren.
+  PKGS=(python python-pip curl ca-certificates iproute2 bluez bluez-utils libpulse xdg-user-dirs base-devel git)
+  mapfile -t MISSING < <(pacman -T "${PKGS[@]}" 2> /dev/null || true)
+  if [ "${#MISSING[@]}" -eq 0 ]; then
+    ok "Alle nötigen Pakete sind schon installiert"
+  elif sudo pacman -S --needed --noconfirm "${MISSING[@]}"; then
+    ok "Nachinstalliert: ${MISSING[*]}"
+  else
+    echo
+    warn "Diese Pakete liessen sich nicht installieren: ${MISSING[*]}"
+    warn "Meist sind die Paketlisten veraltet. Bitte zuerst das System aktualisieren:"
+    warn "  ryoku update    (oder: sudo pacman -Syu)"
+    die "Danach install-ryoku.sh noch einmal starten."
+  fi
   command -v pactl > /dev/null || warn "pactl fehlt – der Lautsprecher wird nicht automatisch als Ausgang gewählt"
   sudo systemctl enable --now bluetooth.service > /dev/null 2>&1 && ok "Bluetooth eingeschaltet" \
     || warn "Bluetooth-Dienst liess sich nicht starten"
