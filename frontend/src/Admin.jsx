@@ -42,7 +42,7 @@ const ITEMS = [
   { key: 'setup', icon: Settings2, label: 'Einrichtung erneut starten', hint: 'Name, Spotify, YouTube, Lautsprecher ändern.' },
   { key: 'window', icon: AppWindow, label: 'Im Fenster anzeigen', hint: 'Für PC und Laptop mit Maus. Die Oberfläche startet kurz neu.' },
   { key: 'fullscreen', icon: Maximize, label: 'Im Vollbild anzeigen', hint: 'Wie ein Jukebox-Bildschirm. Die Oberfläche startet kurz neu.' },
-  { key: 'exit-kiosk', icon: Minimize, label: 'Vollbild beenden', hint: 'Zum Ubuntu-Desktop. Der Server läuft weiter.' },
+  { key: 'exit-kiosk', icon: Minimize, label: 'Vollbild beenden', hint: 'Zum Desktop. Der Server läuft weiter.' },
   { key: 'stop', icon: PowerOff, label: 'Jukebox komplett beenden', hint: 'Schliesst Vollbild und Server.' },
   { key: 'reboot', icon: RotateCw, label: 'Gerät neu starten', hint: 'Danach startet die Jukebox automatisch.' },
   { key: 'poweroff', icon: Power, label: 'Gerät ausschalten', hint: 'Zum Einschalten den Power-Knopf drücken.' },

@@ -1,0 +1,48 @@
+#!/bin/bash
+# JUKEBÜX – © 2026 Lomi0n. PolyForm Strict License 1.0.0 (siehe LICENSE).
+# JUKEBÜX-Prüfung: zeigt, was auf diesem Gerät läuft (für die Fehlersuche, v. a. unter Ryoku).
+# Gibt keine Schlüssel oder Passwörter aus. Aufruf: jukebox-check
+CONFIG="$HOME/jukebox/backend/config.env"
+line()  { printf '   %s: %s\n' "$1" "$2"; }
+title() { echo; echo "== $*"; }
+unit()  { systemctl "$@" 2>/dev/null | head -1; }
+
+title "System"
+. /etc/os-release 2>/dev/null
+line "Betriebssystem" "${PRETTY_NAME:-?}"
+line "Ryoku" "$(command -v ryoku > /dev/null && (ryoku --version 2>/dev/null | head -1 || echo vorhanden) || echo nein)"
+line "Kernel" "$(uname -r)"
+line "Anmeldemanager" "$(basename "$(readlink -f /etc/systemd/system/display-manager.service 2>/dev/null)" .service 2>/dev/null || echo keiner)"
+line "Sitzung" "${XDG_SESSION_DESKTOP:-?} / ${DESKTOP_SESSION:-?} (${XDG_SESSION_TYPE:-?})"
+line "Wayland-Sitzungen" "$(ls /usr/share/wayland-sessions 2>/dev/null | tr '\n' ' ')"
+line "Fenstermanager läuft" "$(for p in Hyprland niri wayfire gnome-shell; do pgrep -x "$p" > /dev/null && printf '%s ' "$p"; done)"
+line "Sperre/Ruhezustand" "$(for p in hypridle swayidle hyprlock swaylock quickshell qs; do pgrep -x "$p" > /dev/null && printf '%s ' "$p"; done)"
+line "Hyprland-Konfiguration" "$( [ -L ~/.config/hypr/hyprland.conf ] && echo 'Verknüpfung (verwaltet)' || { [ -f ~/.config/hypr/hyprland.conf ] && echo vorhanden || echo –; })"
+line "niri-Konfiguration" "$( [ -L ~/.config/niri/config.kdl ] && echo 'Verknüpfung (verwaltet)' || { [ -f ~/.config/niri/config.kdl ] && echo vorhanden || echo –; })"
+line "graphical-session.target" "$(systemctl --user is-active graphical-session.target 2>/dev/null)"
+line "Sperren blockiert durch" "$(systemd-inhibit --list --no-legend 2>/dev/null | awk '{print $1}' | sort -u | tr '\n' ' ')"
+
+title "Touchscreen"
+TOUCH="$(grep -iE '^N: Name=.*(touch|finger|wacom|elan|goodix|synaptics)' /proc/bus/input/devices 2>/dev/null | sed 's/^N: Name=//; s/"//g' | tr '\n' ';')"
+line "Eingabegeräte" "${TOUCH:-keins gefunden}"
+
+title "Ton und Bluetooth"
+line "Audioserver" "$(pactl info 2>/dev/null | sed -n 's/^Server Name: //p' || echo 'pactl fehlt')"
+line "Bluetooth-Dienst" "$(unit is-active bluetooth)"
+line "Bluetooth-Wächter" "$(systemctl --user is-active jukebox-bluetooth 2>/dev/null)"
+
+title "Browser"
+for b in google-chrome google-chrome-stable chromium; do command -v "$b" > /dev/null && line "$b" "$("$b" --version 2>/dev/null)"; done
+
+title "JUKEBÜX"
+line "Version" "$(cat ~/jukebox/VERSION 2>/dev/null || echo 'nicht installiert')"
+line "Plattform" "$(sed -n 's/^JUKEBOX_PLATFORM=//p' "$CONFIG" 2>/dev/null | tr -d '"' || true)"
+line "Server (jukebox)" "$(unit is-active jukebox) / $(curl -fs -m 3 http://localhost:8000/api/health > /dev/null && echo antwortet || echo 'antwortet nicht')"
+line "Oberfläche (Dienst)" "$(systemctl --user is-enabled jukebox-kiosk 2>/dev/null) / $(systemctl --user is-active jukebox-kiosk 2>/dev/null)"
+line "Oberfläche läuft" "$(pgrep -f '[j]ukebox-chrome' > /dev/null && echo ja || echo nein)"
+line "Wartung (Timer)" "$(systemctl --user is-active jukebox-update.timer 2>/dev/null)"
+line "sudo-Regel" "$( [ -f /etc/sudoers.d/jukebox ] && echo vorhanden || echo fehlt)"
+line "Firewall" "$( (command -v firewall-cmd > /dev/null && firewall-cmd --state 2>/dev/null) || (command -v ufw > /dev/null && echo ufw) || echo keine)"
+IP="$(ip -4 route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)"
+line "Fernbedienung" "http://${IP:-?}:8000/remote"
+echo

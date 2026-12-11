@@ -2,7 +2,11 @@
 # JUKEBÜX – © 2026 Lomi0n. PolyForm Strict License 1.0.0 (siehe LICENSE).
 # JUKEBÜX-Oberfläche (neu) starten, im Vollbild oder Fenster – funktioniert auch per SSH
 pkill -f '[j]ukebox-chrome' && sleep 2
-if systemd-run --user --collect --quiet "$HOME/.local/bin/jukebox-kiosk" 2> /dev/null; then
+# Ryoku: die Oberfläche ist ein Benutzerdienst (jukebox-kiosk.service)
+if [ -f "$HOME/.config/systemd/user/jukebox-kiosk.service" ] \
+   && systemctl --user restart jukebox-kiosk.service 2> /dev/null; then
+  echo "Jukebox-Oberfläche wird gestartet."
+elif systemd-run --user --collect --quiet "$HOME/.local/bin/jukebox-kiosk" 2> /dev/null; then
   echo "Jukebox-Oberfläche wird gestartet."
 elif [ -n "$WAYLAND_DISPLAY$DISPLAY" ]; then
   # Ohne Benutzer-systemd direkt aus dieser Sitzung starten

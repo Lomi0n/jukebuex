@@ -145,6 +145,20 @@ function JukeboxApp({ info }) {
     if (phone) document.querySelector('.main')?.scrollTo(0, 0)
   }
 
+  // Am Gerät: Bildschirm wach halten, solange die Jukebox-Oberfläche sichtbar ist (Screen Wake Lock).
+  // Wirkt unter Ryoku (Hyprland/niri) wie unter GNOME; der eigene Bildschirmschoner läuft trotzdem.
+  useEffect(() => {
+    if (IS_REMOTE || !navigator.wakeLock) return
+    let lock = null
+    const request = async () => {
+      if (document.visibilityState !== 'visible') return
+      try { lock = await navigator.wakeLock.request('screen') } catch { lock = null }
+    }
+    request()
+    document.addEventListener('visibilitychange', request)
+    return () => { document.removeEventListener('visibilitychange', request); lock?.release().catch(() => {}) }
+  }, [])
+
   // Tastenkürzel (echte Tastatur): Leertaste, Pfeile, «/», Esc – F2 öffnet am Gerät das Wartungsmenü
   const keyState = useRef({})
   keyState.current = { jb, navigate }

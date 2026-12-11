@@ -23,7 +23,7 @@ Fernbedienung im Browser.
 
 | | |
 |---|---|
-| System | Ubuntu 24.04 oder 26.04 Desktop (x86_64), auch Ableger wie AnduinOS, Zorin OS oder Linux Mint |
+| System | Ubuntu 24.04 oder 26.04 Desktop (x86_64), auch Ableger wie AnduinOS, Zorin OS oder Linux Mint – oder [Ryoku](https://ryoku.dev) auf Arch Linux (eigenes Skript, siehe unten) |
 | Spotify | Spotify-**Premium**-Konto und eine eigene, kostenlose Spotify-Entwickler-App (der Assistent erklärt die Schritte) |
 | YouTube | kostenloser API-Schlüssel von Google (optional) |
 | Last.fm | kostenloser API-Schlüssel für treffsicherere Mixe (optional) |
@@ -46,6 +46,28 @@ Für einige Schritte braucht es das sudo-Passwort.
 
 Ist bereits eine JUKEBÜX installiert, wird sie aktualisiert. Einstellungen, Favoriten, Sounds
 und die Spotify-Anmeldung bleiben dabei erhalten, vorher wird eine Sicherung erstellt.
+
+### Ryoku (Arch Linux)
+
+Für [Ryoku](https://ryoku.dev) auf Arch Linux (Hyprland oder niri) gibt es ein eigenes Skript.
+Im Terminal der Ryoku-Oberfläche als **normaler Benutzer**:
+
+```bash
+curl -fLO https://raw.githubusercontent.com/Lomi0n/jukebuex/main/install-ryoku.sh
+bash install-ryoku.sh
+```
+
+Unterschiede zu Ubuntu:
+
+- Google Chrome kommt aus dem AUR.
+- Die Oberfläche startet als Benutzerdienst mit der Sitzung (`jukebox-kiosk.service`) und hält
+  den Bildschirm wach, solange sie läuft.
+- Die automatische Anmeldung wird für SDDM, greetd, GDM und LightDM eingerichtet.
+- Läuft eine Firewall (firewalld oder ufw), wird Port 8000 für die Fernbedienungen geöffnet.
+- **Systemupdates macht die Sonntagswartung hier nicht** (Arch ist ein Rolling Release), sondern
+  du von Hand mit `ryoku update`. Die JUKEBÜX selbst aktualisiert sich weiterhin automatisch.
+
+Klappt etwas nicht, zeigt `jukebox-check` auf einen Blick, was auf dem Gerät läuft.
 
 ## Einrichtung beim ersten Start
 
@@ -96,6 +118,7 @@ jukebox-restart          # Oberfläche neu starten (Vollbild oder Fenster)
 jukebox-stop             # Oberfläche beenden, Server läuft weiter
 jukebox-update           # Sicherung + Updates (System, JUKEBÜX, Python) + Neustart
 jukebox-update --backup  # nur Sicherung
+jukebox-check            # zeigt, was auf dem Gerät läuft (Fehlersuche)
 journalctl -u jukebox -n 50                    # Protokoll des Servers
 systemctl --user status jukebox-bluetooth      # Bluetooth-Wächter
 ```
@@ -104,7 +127,7 @@ systemctl --user status jukebox-bluetooth      # Bluetooth-Wächter
 
 Jeden Sonntag um 4 Uhr erstellt die Jukebox eine Sicherung, spielt System-Updates ein, holt
 eine neue JUKEBÜX-Version von GitHub (falls vorhanden) und startet neu. Das Ergebnis steht im
-Wartungsmenü.
+Wartungsmenü. Unter Ryoku entfallen die System-Updates (von Hand mit `ryoku update`).
 
 ## Sicherheit
 
@@ -128,6 +151,10 @@ rm -rf ~/jukebox ~/.config/jukebox-chrome     # löscht auch Einstellungen und F
 ```
 
 Die automatische Anmeldung wird unter Einstellungen → Benutzer wieder ausgeschaltet.
+Unter Ryoku zusätzlich: `systemctl --user disable jukebox-kiosk`, die mit «JUKEBÜX» markierte Zeile
+in `~/.config/hypr/hyprland.conf` bzw. `~/.config/niri/config.kdl` löschen und die Datei
+`/etc/sddm.conf.d/90-jukebox-autologin.conf` bzw. den Abschnitt `[initial_session]` in
+`/etc/greetd/config.toml` entfernen.
 
 ## Lizenz
 

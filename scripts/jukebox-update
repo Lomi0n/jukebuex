@@ -83,7 +83,7 @@ tar -czf "$ARCHIVE" -C "$HOME" \
   --exclude='jukebox/frontend/node_modules' \
   --exclude='jukebox/frontend/src/backup' \
   jukebox .local/bin/jukebox-kiosk .local/bin/jukebox-update .local/bin/jukebox-bluetooth \
-  .config/autostart/jukebox-kiosk.desktop 2>/dev/null
+  .config/autostart/jukebox-kiosk.desktop .config/systemd/user/jukebox-kiosk.service 2>/dev/null
 chmod 600 "$ARCHIVE"   # enthält Schlüssel (config.env, Spotify-Anmeldung)
 ls -1t "$BACKUP_DIR"/jukebox-*.tar.gz 2>/dev/null | tail -n +$((KEEP + 1)) | xargs -r rm --
 ok "$ARCHIVE ($(du -h "$ARCHIVE" | cut -f1))"
@@ -92,16 +92,20 @@ ok "$ARCHIVE ($(du -h "$ARCHIVE" | cut -f1))"
 # ---------- 2. Systempakete (inkl. Google Chrome) ----------
 say "Systempakete aktualisieren"
 export DEBIAN_FRONTEND=noninteractive
-if system system-update; then
-  ok "Systempakete aktuell"
-else
-  warn "Systemupdate fehlgeschlagen – weiter mit den übrigen Schritten"
-fi
+system system-update
+case $? in
+  0) ok "Systempakete aktuell" ;;
+  3) ok "Systemupdates von Hand mit «ryoku update» – übersprungen" ;;
+  *) warn "Systemupdate fehlgeschlagen – weiter mit den übrigen Schritten" ;;
+esac
 
 # ---------- 3. Neue JUKEBÜX-Version von GitHub ----------
 say "Neue JUKEBÜX-Version suchen"
 REPO="$(sed -n 's/^JUKEBUX_REPO=//p' "$CONFIG" 2>/dev/null | tr -d '"' | tail -1)"
 CURRENT="$(cat "$JB/VERSION" 2>/dev/null || echo 0)"
+# Ryoku-Jukeboxen aktualisieren sich mit dem eigenen Installer
+INSTALLER=install.sh
+grep -qE '^JUKEBOX_PLATFORM="?ryoku"?' "$CONFIG" 2>/dev/null && INSTALLER=install-ryoku.sh
 if [ -z "$REPO" ]; then
   ok "Kein GitHub-Repository eingetragen (JUKEBUX_REPO) – übersprungen"
 else
@@ -113,7 +117,7 @@ else
     TMP="$(mktemp -d)"
     if curl -fsSL -m 300 -o "$TMP/jukebux.tar.gz" "https://github.com/$REPO/releases/latest/download/jukebux.tar.gz" \
        && tar -xzf "$TMP/jukebux.tar.gz" -C "$TMP" \
-       && JUKEBUX_REPO="$REPO" bash "$TMP/jukebux/install.sh" --update --from "$TMP/jukebux.tar.gz"; then
+       && JUKEBUX_REPO="$REPO" bash "$TMP/jukebux/$INSTALLER" --update --from "$TMP/jukebux.tar.gz"; then
       ok "JUKEBÜX $LATEST eingespielt"
     else
       warn "Update auf $LATEST fehlgeschlagen – bisherige Version bleibt (Sicherung: $ARCHIVE)"

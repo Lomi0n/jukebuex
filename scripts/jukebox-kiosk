@@ -23,7 +23,7 @@ if [ -f "$PREFS" ]; then
 fi
 
 # Google Chrome bevorzugt (nur damit spielt Spotify), sonst Chromium
-BROWSER="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+BROWSER="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser)"
 if [ -z "$BROWSER" ]; then
   echo "Kein Chrome/Chromium gefunden." >&2
   exit 1
@@ -36,8 +36,15 @@ if [ -f "$CONFIG" ] && grep -qE '^JUKEBOX_WINDOW="?1"?' "$CONFIG"; then
   MODE=(--app="$BASE/" --start-maximized --window-size=1280,800)
 fi
 
+# Ryoku (Hyprland/niri): der Sitzung melden, dass sie nicht sperren und nicht schlafen soll,
+# solange die JUKEBÜX läuft. Unter GNOME (Ubuntu) erledigt das der Installer über gsettings.
+KEEP_AWAKE=()
+if [ -f "$CONFIG" ] && grep -qE '^JUKEBOX_PLATFORM="?ryoku"?' "$CONFIG" && command -v systemd-inhibit > /dev/null; then
+  KEEP_AWAKE=(systemd-inhibit --what=idle:sleep --who=JUKEBÜX --why="Jukebox läuft" --mode=block)
+fi
+
 # Das Profil "jukebox-chrome" dient auch zum Wiedererkennen (jukebox-stop)
-exec "$BROWSER" \
+exec "${KEEP_AWAKE[@]}" "$BROWSER" \
   --user-data-dir="$PROFILE" \
   --no-first-run \
   --noerrdialogs \
