@@ -3,8 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ImagePlus, Trash2, X, LoaderCircle } from 'lucide-react'
 import { API } from './jukebox'
 
-// Versteckte Funktion an der Fernbedienung: eigenes Hintergrundbild für die Jukebox.
-// Öffnen: 5× schnell auf den Urheber-Vermerk unten links tippen.
+// Eigenes Hintergrundbild für die Jukebox (nur an der Fernbedienung).
 
 export function useSecretTaps(onUnlock, taps = 5, windowMs = 2500) {
   const hits = useRef([])

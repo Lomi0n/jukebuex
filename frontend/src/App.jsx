@@ -17,6 +17,7 @@ import { FavoritesView, FavoritePicker } from './Favorites'
 import { AdminMenu, useLongPress } from './Admin'
 import { BackgroundDialog, useSecretTaps } from './Background'
 import { SoundsView } from './Sounds'
+import { LibraryView } from './Library'
 import { RadioView } from './Radio'
 import SoundEngine from './SoundEngine'
 import Screensaver from './Screensaver'
@@ -86,7 +87,7 @@ function JukeboxApp({ info }) {
   const [favOpenId, setFavOpenId] = useState(null)    // geöffnete Favoritenliste
   const [picker, setPicker] = useState(null)          // { track, anchor } für die Listenauswahl
   const [admin, setAdmin] = useState(false)           // verstecktes Wartungsmenü
-  const [bgDialog, setBgDialog] = useState(false)   // versteckter Dialog «Eigener Hintergrund»
+  const [bgDialog, setBgDialog] = useState(false)   // Dialog «Eigener Hintergrund»
   const coverColor = useCoverColor(jb.current)        // Grundfarbe aus dem aktuellen Cover
   const phone = useIsPhone()
 
@@ -123,7 +124,8 @@ function JukeboxApp({ info }) {
     if (!result) return
     const name = `„${track.title}“`
     // Doppelte Wünsche: nicht nochmals einreihen, sondern Bescheid geben
-    if (result.status === 'playing') notify(`${name} läuft gerade`, 'warn')
+    if (result.status === 'missing') notify(`${name} gibt es auf der Jukebox nicht mehr`, 'warn')
+    else if (result.status === 'playing') notify(`${name} läuft gerade`, 'warn')
     else if (result.status === 'duplicate') notify(`${name} steht schon auf Platz ${result.position} der Warteschlange`, 'warn')
     else if (result.status === 'moved') notify(`${name} von Platz ${result.from} nach vorne geholt`)
     else notify(next ? `${name} wird als Nächstes gespielt` : `${name} zur Warteschlange hinzugefügt`)
@@ -134,7 +136,8 @@ function JukeboxApp({ info }) {
     const result = await actions.enqueueMany(tracks, next)
     if (!result) return
     const skipped = result.skipped ? ` (${result.skipped} waren schon drin)` : ''
-    if (!result.added) notify(`Alle ${tracks.length} Titel sind schon in der Warteschlange`, 'warn')
+    if (result.missing) notify(`${result.added} Titel eingereiht · ${result.missing} gibt es auf der Jukebox nicht mehr`, 'warn', 4000)
+    else if (!result.added) notify(`Alle ${tracks.length} Titel sind schon in der Warteschlange`, 'warn')
     else notify(`${result.added} Titel ${next ? 'als Nächstes eingereiht' : 'zur Warteschlange hinzugefügt'}${skipped}`)
   }
 
@@ -244,7 +247,7 @@ function JukeboxApp({ info }) {
           <SpotifyView collection={collection} onBack={() => setCollection(null)}
             setCollection={setCollection} enqueue={enqueue} enqueueMany={enqueueMany} />
         )}
-        {view === 'library' && <LibraryView enqueue={enqueue} musicDir={info.music_dir} />}
+        {view === 'library' && <LibraryView jb={jb} enqueue={enqueue} musicDir={info.music_dir} notify={notify} />}
       </main>
 
       {phone ? (
@@ -318,7 +321,6 @@ function Sidebar({ view, navigate, connected, spotify, spotifyError, onAdmin, bl
             ? <><Laptop size={14} /> Musik spielt auf der Jukebox</>
             : info && <><MonitorSpeaker size={14} /> <span>Wünsche: <b>{info.remote_url.replace(/^https?:\/\//, '')}</b></span></>}
         </div>
-        {/* Versteck: an der Fernbedienung 5× tippen öffnet «Eigener Hintergrund» */}
         <div className="copyright" onClick={IS_REMOTE ? secretTap : undefined}>{COPYRIGHT}</div>
       </div>
     </aside>
@@ -424,7 +426,6 @@ function MoreView({ navigate, spotify, connected, bluetooth, onSecret }) {
       <h3 className="admin-sub">Status</h3>
       <StatusPanel connected={connected} spotify={spotify} bt={bluetooth} />
       <p className="muted small more-hint"><Laptop size={14} /> Die Musik spielt auf der Jukebox, nicht auf dem Handy.</p>
-      {/* Versteck: 5× tippen öffnet «Eigener Hintergrund» */}
       <div className="copyright" onClick={secretTap}>{COPYRIGHT}</div>
     </div>
   )
@@ -874,26 +875,6 @@ function CollectionView({ collection, onBack, enqueue, enqueueMany }) {
         <TrackRow key={`${track.id}-${i}`} track={track} index={i + 1}
           onPlay={() => actions.play(track)} onNext={() => enqueue(track, true)} onAdd={() => enqueue(track)} />
       ))}
-    </div>
-  )
-}
-
-// ---------- Lokale Musik ----------
-
-function LibraryView({ enqueue, musicDir }) {
-  const [library, setLibrary] = useState(null)
-  useEffect(() => { getJson('/api/library').then(setLibrary) }, [])
-
-  return (
-    <div className="library">
-      <h1>Lokale Musik</h1>
-      <p className="muted">Dateien aus {musicDir} auf dem Jukebox-Gerät.</p>
-      {library === null ? <p className="muted">Lade …</p>
-        : library.length === 0 ? <p className="muted">Keine MP3- oder FLAC-Dateien gefunden.</p>
-        : library.map(track => (
-          <TrackRow key={track.id} track={track}
-            onPlay={() => actions.play(track)} onNext={() => enqueue(track, true)} onAdd={() => enqueue(track)} />
-        ))}
     </div>
   )
 }

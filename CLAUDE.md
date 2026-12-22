@@ -25,9 +25,8 @@ Privates Projekt von Lomi0n, Repo https://github.com/Lomi0n/jukebuex, Lizenz Pol
 - **Spotify-Zugriffstoken** bekommt nur das Gerät selbst (localhost), nie die Fernbedienung.
 - **Wartungsmenü und Systembefehle** nur am Gerät (`is_local(request)`).
 - **Sounds und Radiosender verwalten** nur über die Fernbedienung, nicht am Gerät.
-- **Versteckter Hintergrund** (5× auf den Urheber-Vermerk der Fernbedienung tippen) wird
-  nirgends öffentlich dokumentiert, weder im README noch in Commit-Texten.
-  Interne Doku gehört in den Ordner `intern/` (per `.gitignore` ausgeschlossen).
+- **Interne Doku** gehört in den Ordner `intern/` (per `.gitignore` ausgeschlossen). Was dort als
+  intern beschrieben ist, nirgends öffentlich erwähnen, weder im README noch hier oder in Commit-Texten.
 - Vor jeder Lieferung `VERSION` hochzählen. Release-Tags genau `vX.Y.Z` (ohne Punkt nach «v»).
 
 ## Wichtig: Repo und Installation sind getrennt

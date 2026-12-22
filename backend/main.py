@@ -7,8 +7,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from typing import List, Optional
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 from mutagen import File
+from mutagen.mp3 import MP3
 from uuid import uuid4
 import asyncio
 import base64
@@ -19,9 +20,11 @@ import json
 import os
 import re
 import secrets
+import shutil
 import socket
 import tempfile
 import time
+import unicodedata
 import urllib.error
 import zipfile
 import urllib.parse
@@ -136,7 +139,7 @@ current = _saved.get("current")          # aktuell laufender Titel
 favorites = _saved.get("favorites", [])  # Favoritenlisten
 sounds = _saved.get("sounds", [])        # Nippelsounds
 sound_settings = {"volume": _saved.get("sound_volume", 80)}
-# Eigener Hintergrund (versteckt, nur über die Fernbedienung): Bilddatei, Abdunkeln, Weichzeichnen
+# Eigener Hintergrund (nur über die Fernbedienung): Bilddatei, Abdunkeln, Weichzeichnen
 background = {"file": None, "version": 0, "dim": 55, "blur": 0, **_saved.get("background", {})}
 # Webradio: gespeicherte Sender, gewählter Sender, Lückenfüller an/aus
 radio = {"stations": [], "station_id": None, "on": False, **_saved.get("radio", {})}
@@ -342,13 +345,7 @@ def scan_library():
     for path in sorted(MUSIC_DIR.rglob("*")):
         if not path.is_file() or path.suffix.lower() not in {".mp3", ".flac"}:
             continue
-        relative_path = path.relative_to(MUSIC_DIR).as_posix()
-        tracks.append({
-            "id": relative_path,
-            **read_tags(path),
-            "source": "local",
-            "url": "/music/" + quote(relative_path, safe="/"),
-        })
+        tracks.append(library_track(path))
     return tracks
 
 
@@ -543,6 +540,8 @@ def same_track(a, b):
 @app.post("/api/queue")
 async def add_track(track: Track, next: bool = False):
     data = track.model_dump()
+    if local_missing(data):
+        return {"status": "missing"}
     # Doppelte Wünsche erkennen
     if current and same_track(current, data):
         return {"status": "playing"}
@@ -568,9 +567,12 @@ async def add_track(track: Track, next: bool = False):
 
 @app.post("/api/queue/bulk")
 async def add_tracks(body: BulkTracks):
-    items, skipped = [], 0
+    items, skipped, missing = [], 0, 0
     for t in body.tracks:
         data = t.model_dump()
+        if local_missing(data):
+            missing += 1
+            continue
         if (current and same_track(current, data)) or any(same_track(q, data) for q in queue + items):
             skipped += 1
             continue
@@ -581,7 +583,7 @@ async def add_tracks(body: BulkTracks):
         queue.extend(items)
     interrupt_radio()
     await broadcast()
-    return {"added": len(items), "skipped": skipped}
+    return {"added": len(items), "skipped": skipped, "missing": missing}
 
 
 @app.post("/api/queue/{track_id}/move")
@@ -618,6 +620,9 @@ async def play_from_queue(track_id: str):
 
 @app.post("/api/play")
 async def play_direct(track: Track):
+    if local_missing(track.model_dump()):
+        await notice(f"«{track.title}» gibt es auf der Jukebox nicht mehr.")
+        return state()
     start({"id": str(uuid4()), **track.model_dump()})
     await broadcast()
     return state()
@@ -628,6 +633,8 @@ async def advance(skipped):
         switch_station(+1)   # im Radio: «Weiter» = nächster Sender
     else:
         finish_current(skipped)
+        while queue and local_missing(queue[0]):
+            queue.pop(0)     # Datei wurde inzwischen entfernt
         if queue:
             start(queue.pop(0))
         else:
@@ -657,6 +664,9 @@ async def previous_track():
         switch_station(-1)   # im Radio: «Zurück» = vorheriger Sender
         await broadcast()
         return state()
+    if playback["position"] <= 3:
+        while history and local_missing(history[0]):
+            history.pop(0)   # Datei wurde inzwischen entfernt
     if playback["position"] > 3 or not history:
         return await seek(Seek(position=0))
     if current:
@@ -1860,6 +1870,159 @@ def get_library():
     return scan_library()
 
 
+# ---------- Lokale Musik verwalten (nur Fernbedienung) ----------
+# Gelöschte Dateien kommen in den Papierkorb (~/jukebox/papierkorb/<Zeitpunkt>/<Datei>) und
+# werden nach TRASH_DAYS Tagen endgültig entfernt. Zurückholen: Datei in den Musikordner verschieben.
+
+MAX_MUSIC_BYTES = 50 * 1024 * 1024       # 50 MB
+MIN_FREE_BYTES = 1024 * 1024 * 1024      # 1 GB muss auf der Platte frei bleiben
+TRASH_DIR = host.TRASH_DIR
+TRASH_DAYS = 30
+TRASH_NAME = re.compile(r"(\d{8}-\d{6})(-\d+)?")
+
+
+def require_remote_music(request: Request):
+    if is_local(request):
+        raise HTTPException(403, "Lokale Musik bitte über die Fernbedienung verwalten.")
+
+
+def local_missing(track):
+    """Lokaler Titel, dessen Datei es nicht mehr gibt (z. B. noch in Favoriten oder im Verlauf)."""
+    url = (track or {}).get("url") or ""
+    if (track or {}).get("source") != "local" or not url.startswith("/music/"):
+        return False
+    return not (MUSIC_DIR / unquote(url.removeprefix("/music/"))).is_file()
+
+
+def music_filename(filename):
+    """Dateiname vom PC oder Handy: ohne Pfad, Steuerzeichen und führende Punkte."""
+    name = unicodedata.normalize("NFC", re.split(r"[/\\]", filename or "")[-1])
+    name = "".join(c for c in name if c.isprintable()).strip().lstrip(".")
+    if not name.lower().endswith(".mp3") or not name[:-4].strip():
+        raise HTTPException(400, "Nur MP3-Dateien sind möglich.")
+    stem = name[:-4].strip().encode()[:200].decode(errors="ignore").strip()
+    return f"{stem}.mp3"
+
+
+def check_mp3(path):
+    try:
+        info = MP3(path).info
+        return info.length > 0 and not info.sketchy
+    except Exception:
+        return False
+
+
+def library_track(path):
+    relative_path = path.relative_to(MUSIC_DIR).as_posix()
+    return {"id": relative_path, **read_tags(path), "source": "local",
+            "url": "/music/" + quote(relative_path, safe="/")}
+
+
+async def broadcast_library():
+    await broadcast({"type": "library", "nonce": str(uuid4())})
+
+
+@app.post("/api/library")
+async def add_music(request: Request, filename: str = ""):
+    """Neue MP3: Datei als Rohdaten im Body. Vorhandene Dateien werden nie überschrieben."""
+    require_remote_music(request)
+    target = MUSIC_DIR / music_filename(filename)
+    if shutil.disk_usage(MUSIC_DIR).free < MIN_FREE_BYTES:
+        raise HTTPException(507, "Auf der Jukebox ist zu wenig Speicherplatz frei.")
+    part = MUSIC_DIR / f".upload-{uuid4()}.part"
+    try:
+        size = 0
+        with part.open("wb") as file:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > MAX_MUSIC_BYTES:
+                    raise HTTPException(413, f"Höchstens {MAX_MUSIC_BYTES // (1024 * 1024)} MB pro Datei")
+                file.write(chunk)
+        if not await asyncio.to_thread(check_mp3, part):
+            raise HTTPException(400, "Das ist keine gültige MP3-Datei.")
+        try:
+            target.open("xb").close()        # Namen reservieren, schlägt fehl, wenn es ihn schon gibt
+        except FileExistsError:
+            raise HTTPException(409, "Schon vorhanden")
+        try:
+            part.replace(target)
+        except OSError:
+            target.unlink(missing_ok=True)
+            raise
+    except OSError:
+        raise HTTPException(500, "Die Datei konnte nicht gespeichert werden.")
+    finally:
+        part.unlink(missing_ok=True)
+    await broadcast_library()
+    return library_track(target)
+
+
+def move_to_trash(path, relative_path):
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    folder, number = TRASH_DIR / stamp, 1
+    while folder.exists():
+        number += 1
+        folder = TRASH_DIR / f"{stamp}-{number}"
+    target = folder / relative_path
+    target.parent.mkdir(parents=True)
+    try:
+        shutil.move(path, target)
+    except OSError:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+
+
+def empty_trash():
+    """Endgültig entfernen, was länger als TRASH_DAYS im Papierkorb liegt."""
+    if not TRASH_DIR.is_dir():
+        return
+    for folder in TRASH_DIR.iterdir():
+        match = TRASH_NAME.fullmatch(folder.name)
+        if not match or not folder.is_dir() or folder.is_symlink():
+            continue                         # nur eigene Ordner anfassen
+        try:
+            deleted = time.mktime(time.strptime(match.group(1), "%Y%m%d-%H%M%S"))
+        except ValueError:
+            continue
+        if time.time() - deleted > TRASH_DAYS * 86400:
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+async def trash_loop():
+    while True:
+        await asyncio.to_thread(empty_trash)
+        await asyncio.sleep(6 * 3600)
+
+
+@app.delete("/api/library")
+async def delete_music(request: Request, id: str):
+    """Lokale Datei in den Papierkorb legen. id = Pfad im Musikordner (wie in /api/library)."""
+    require_remote_music(request)
+    path = MUSIC_DIR / id
+    inside = path.parent.resolve().is_relative_to(MUSIC_DIR.resolve()) and ".." not in Path(id).parts
+    if not inside or path.suffix.lower() not in {".mp3", ".flac"} or not path.is_file():
+        raise HTTPException(404, "Datei nicht gefunden")
+    relative_path = path.relative_to(MUSIC_DIR).as_posix()
+    url = "/music/" + quote(relative_path, safe="/")
+    gone = lambda t: bool(t) and t.get("source") == "local" and t.get("url") == url
+    if gone(current):
+        raise HTTPException(409, "Der Song läuft gerade und kann erst danach gelöscht werden.")
+    try:
+        move_to_trash(path, relative_path)
+    except OSError:
+        raise HTTPException(500, "Die Datei konnte nicht gelöscht werden.")
+    queue[:] = [t for t in queue if not gone(t)]
+    # Mixe: Song bleibt drin, läuft aber künftig über YouTube oder Spotify
+    linked = [t for m in mixes["lists"] for t in m["tracks"] if gone(t.get("local"))]
+    for track in linked:
+        track["local"] = None
+    await broadcast()
+    if linked:
+        await broadcast_mixes()
+    await broadcast_library()
+    return {"status": "deleted"}
+
+
 @app.get("/api/search")
 def search(q: str = "", sources: str = "local"):
     """Durchsucht die gewünschten Quellen, z. B. sources=local,youtube"""
@@ -2583,17 +2746,20 @@ async def block_mix_track(mix_id: str, track_id: str):
 
 
 def ensure_background_tasks():
-    global _mix_schedule_task
+    global _mix_schedule_task, _trash_task
     ensure_radio_meta_task()
+    if _trash_task is None or _trash_task.done():
+        _trash_task = asyncio.create_task(trash_loop())
     if _mix_schedule_task is None or _mix_schedule_task.done():
         _mix_schedule_task = asyncio.create_task(mix_schedule_loop())
 
 
 _mix_schedule_task = None
+_trash_task = None
 
 
 # ---------- Eigener Hintergrund ----------
-# Versteckte Funktion: nur über die Fernbedienung (5× auf den Urheber-Vermerk tippen), nie am Gerät selbst.
+# Nur über die Fernbedienung, nie am Gerät selbst.
 # Das Bild bleibt auf diesem Gerät und wird auf Bildschirmgrösse verkleinert.
 
 BG_DIR = host.BACKGROUND_DIR

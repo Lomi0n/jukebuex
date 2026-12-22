@@ -23,7 +23,9 @@ TOUCH="$(grep -iE '^N: Name=.*(touch|finger|wacom|elan|goodix|synaptics)' /proc/
 line "Eingabegeräte" "${TOUCH:-keins gefunden}"
 
 title "Ton und Bluetooth"
-line "Audioserver" "$(pactl info 2>/dev/null | sed -n 's/^Server Name: //p' || echo 'pactl fehlt')"
+# LC_ALL=C: pactl übersetzt seine Ausgabe sonst in die Systemsprache
+AUDIO="$(LC_ALL=C pactl info 2>/dev/null | sed -n 's/^Server Name: //p')"
+line "Audioserver" "${AUDIO:-nicht erreichbar oder pactl fehlt}"
 line "Bluetooth-Dienst" "$(unit is-active bluetooth)"
 line "Bluetooth-Wächter" "$(systemctl --user is-active jukebox-bluetooth 2>/dev/null)"
 

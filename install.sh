@@ -162,7 +162,7 @@ if [ -f "$JB/backend/main.py" ] && [ "$UPDATE" = 0 ]; then
   mkdir -p "$HOME/jukebox-backups" && chmod 700 "$HOME/jukebox-backups"
   ARCHIVE="$HOME/jukebox-backups/jukebox-vor-installation-$(date +%Y%m%d-%H%M%S).tar.gz"
   tar -czf "$ARCHIVE" -C "$HOME" --exclude='jukebox/backend/.venv' --exclude='jukebox/frontend/node_modules' \
-    --exclude='jukebox/backend/__pycache__' jukebox 2>/dev/null || true
+    --exclude='jukebox/backend/__pycache__' --exclude='jukebox/papierkorb' jukebox 2>/dev/null || true
   chmod 600 "$ARCHIVE"
   ok "$ARCHIVE"
 else

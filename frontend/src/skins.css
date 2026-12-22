@@ -245,7 +245,7 @@
 [data-skin="kritzel-dark"] .splash h1, [data-skin="kritzel-dark"] .saver-idle h1 { text-shadow: 4px 4px 0 #b8860b, 8px 8px 0 #6ea8ff44; }
 
 /* ======================================================================
-   EIGENER HINTERGRUND (versteckte Funktion) – funktioniert mit jedem Skin.
+   EIGENER HINTERGRUND – funktioniert mit jedem Skin.
    html[…] hat Vorrang vor den Skin-Regeln. Abdunkeln = Skin-Hintergrundfarbe darüber
    (bei hellen Skins wird so automatisch aufgehellt).
    ====================================================================== */

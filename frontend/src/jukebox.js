@@ -119,6 +119,12 @@ export const soundActions = {
   exportUrl: () => `${API}/api/sounds/export`,
 }
 
+// Lokale Musik: MP3 hinzufügen und löschen (nur Fernbedienung)
+export const libraryActions = {
+  add: file => upload('POST', '/api/library', file),
+  remove: track => send('DELETE', `/api/library?id=${encodeURIComponent(track.id)}`),
+}
+
 // Webradio: Sender verwalten (nur Fernbedienung) und abspielen
 async function send(method, path, body) {
   try {
@@ -184,6 +190,7 @@ export function useJukebox(isPlayer) {
   const [radio, setRadio] = useState({ stations: [], station_id: null, on: false })
   const [mixes, setMixes] = useState({ lists: [], filler_id: null, running: false, source: 'youtube' })
   const [background, setBackground] = useState({ url: null, dim: 55, blur: 0 })
+  const [libraryRev, setLibraryRev] = useState(null)   // ändert sich, wenn lokale Dateien dazukommen oder wegfallen
   const [notice, setNotice] = useState(null)   // Meldung vom Server, z. B. YouTube-Kontingent leer
   const wsRef = useRef(null)
   const seekHandlers = useRef(new Set())
@@ -211,6 +218,8 @@ export function useJukebox(isPlayer) {
       applySkin(msg.skin)
     } else if (msg.type === 'notice') {
       setNotice(msg)
+    } else if (msg.type === 'library') {
+      setLibraryRev(msg.nonce)
     } else if (msg.type === 'mixes') {
       setMixes(msg)
     } else if (msg.type === 'radio') {
@@ -310,7 +319,7 @@ export function useJukebox(isPlayer) {
 
   return {
     queue, current, history, paused, volume, position, duration, connected, favorites,
-    sounds, soundVolume, onSoundEvent, changeSoundVolume, bluetooth, radio, mixes, notice, background,
+    sounds, soundVolume, onSoundEvent, changeSoundVolume, bluetooth, radio, mixes, notice, background, libraryRev,
     playing: Boolean(current) && !paused,
     setPosition, setDuration, sendPosition, onSeek, changeVolume, seekTo,
   }

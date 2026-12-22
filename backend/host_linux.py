@@ -17,6 +17,7 @@ BACKEND_DIR = APP_DIR / "backend"
 DATA_DIR = BACKEND_DIR                                    # config.env, data.json, Mixe, Spotify-Anmeldung
 SOUND_DIR = APP_DIR / "sounds"
 BACKGROUND_DIR = APP_DIR / "background"
+TRASH_DIR = APP_DIR / "papierkorb"                        # gelöschte lokale Musik (30 Tage)
 MAINTENANCE_FILE = APP_DIR / "system" / "letzte-wartung.json"
 VERSION_FILE = APP_DIR / "VERSION"
 FRONTEND_DIST = APP_DIR / "frontend" / "dist"

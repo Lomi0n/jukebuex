@@ -51,7 +51,7 @@ export function SourceBadge({ source }) {
 }
 
 export function TrackRow({ track, index, onPlay, onAdd, onNext, onRemove, handle, style, className = '', noFavorite,
-  tag, removeIcon, removeTitle = 'Entfernen' }) {
+  tag, removeIcon, removeTitle = 'Entfernen', removeArmed }) {
   const fav = useFavorites()
   const isFav = fav?.keys.has(trackKey(track))
   return (
@@ -86,8 +86,8 @@ export function TrackRow({ track, index, onPlay, onAdd, onNext, onRemove, handle
         </button>
       )}
       {onRemove && (
-        <button className="icon-btn danger" onClick={onRemove} title={removeTitle}>
-          {removeIcon || <Trash2 size={18} />}
+        <button className={`icon-btn danger ${removeArmed ? 'armed' : ''}`} onClick={onRemove} title={removeTitle}>
+          {removeArmed ? 'Löschen?' : removeIcon || <Trash2 size={18} />}
         </button>
       )}
     </div>

@@ -77,6 +77,7 @@ Wartungsmenü **Einrichtung erneut starten** wählen.
 | Radiosender suchen/hinzufügen | nur über die Fernbedienung, abspielen auch am Gerät |
 | Wartungsmenü | Logo oben links 2 Sekunden gedrückt halten, Rechtsklick aufs Logo oder F2 |
 | Lokale Musik | MP3/FLAC in `~/Musik/Jukebox` (bzw. `~/Music/Jukebox`) |
+| MP3 hinzufügen, lokale Musik löschen | nur über die Fernbedienung; Gelöschtes liegt 30 Tage in `~/jukebox/papierkorb` |
 
 Tastenkürzel am Gerät und an der Fernbedienung am PC:
 

@@ -78,6 +78,7 @@ cp /etc/systemd/system/jukebox.service "$JB/system/" 2>/dev/null
 ARCHIVE="$BACKUP_DIR/jukebox-$STAMP.tar.gz"
 tar -czf "$ARCHIVE" -C "$HOME" \
   --exclude='jukebox/backend/.venv' \
+  --exclude='jukebox/papierkorb' \
   --exclude='jukebox/backend/__pycache__' \
   --exclude='jukebox/backend/main.py.bak-*' \
   --exclude='jukebox/frontend/node_modules' \
