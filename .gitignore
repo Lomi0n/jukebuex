@@ -4,8 +4,16 @@ backend/data.json
 backend/data.tmp
 backend/spotify_token.json
 backend/*.bak-*
+backend/plays.json
+backend/mixes.json
+backend/mixcache.json
+backend/*.tmp
 sounds/
 system/
+background/
+
+# Interne Doku (versteckte Funktionen) – nur lokal, nie auf GitHub
+intern/
 
 # Erzeugtes
 backend/.venv/

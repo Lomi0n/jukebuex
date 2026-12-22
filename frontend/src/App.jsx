@@ -146,7 +146,7 @@ function JukeboxApp({ info }) {
   }
 
   // Am Gerät: Bildschirm wach halten, solange die Jukebox-Oberfläche sichtbar ist (Screen Wake Lock).
-  // Wirkt unter Ryoku (Hyprland/niri) wie unter GNOME; der eigene Bildschirmschoner läuft trotzdem.
+  // Ergänzt die GNOME-Einstellungen des Installers; der eigene Bildschirmschoner läuft trotzdem.
   useEffect(() => {
     if (IS_REMOTE || !navigator.wakeLock) return
     let lock = null

@@ -10,14 +10,9 @@ case "${1:-}" in
   reboot|poweroff)
     exec /usr/bin/systemctl "$1" ;;
   system-update)
-    if [ -x /usr/bin/apt-get ]; then
-      export DEBIAN_FRONTEND=noninteractive
-      /usr/bin/apt-get update -q || exit 1
-      exec /usr/bin/apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade
-    fi
-    # Arch/Ryoku: Systemupdates nicht unbeaufsichtigt (Rolling Release) – von Hand mit «ryoku update»
-    echo "Systemupdates hier von Hand (ryoku update)." >&2
-    exit 3 ;;
+    export DEBIAN_FRONTEND=noninteractive
+    /usr/bin/apt-get update -q || exit 1
+    exec /usr/bin/apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade ;;
   *)
     echo "Erlaubt: start | stop | restart | reboot | poweroff | system-update" >&2
     exit 2 ;;

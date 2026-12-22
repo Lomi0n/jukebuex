@@ -36,15 +36,8 @@ if [ -f "$CONFIG" ] && grep -qE '^JUKEBOX_WINDOW="?1"?' "$CONFIG"; then
   MODE=(--app="$BASE/" --start-maximized --window-size=1280,800)
 fi
 
-# Ryoku (Hyprland/niri): der Sitzung melden, dass sie nicht sperren und nicht schlafen soll,
-# solange die JUKEBÜX läuft. Unter GNOME (Ubuntu) erledigt das der Installer über gsettings.
-KEEP_AWAKE=()
-if [ -f "$CONFIG" ] && grep -qE '^JUKEBOX_PLATFORM="?ryoku"?' "$CONFIG" && command -v systemd-inhibit > /dev/null; then
-  KEEP_AWAKE=(systemd-inhibit --what=idle:sleep --who=JUKEBÜX --why="Jukebox läuft" --mode=block)
-fi
-
 # Das Profil "jukebox-chrome" dient auch zum Wiedererkennen (jukebox-stop)
-exec "${KEEP_AWAKE[@]}" "$BROWSER" \
+exec "$BROWSER" \
   --user-data-dir="$PROFILE" \
   --no-first-run \
   --noerrdialogs \
