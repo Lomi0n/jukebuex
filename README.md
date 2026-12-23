@@ -1,7 +1,7 @@
 # JUKEBÜX
 
 Eine Jukebox für zu Hause: ein Linux-Gerät mit Touchscreen oder Maus und Tastatur (z. B. ein Surface
-oder ein alter Laptop) spielt Musik von **Spotify**, **YouTube**, **Webradio** und aus **lokalen Dateien** über eine
+oder ein alter Laptop) spielt Musik von **Spotify**, **YouTube**, **Webradio**, einem eigenen **Emby-Server** und aus **lokalen Dateien** über eine
 Bluetooth-Stereoanlage. Gäste wünschen sich Songs bequem vom Handy, PC oder Laptop aus über die
 Fernbedienung im Browser.
 
@@ -9,10 +9,13 @@ Fernbedienung im Browser.
 - Webradio als Lückenfüller: läuft, sobald die Warteschlange leer ist (Sender aus [radio-browser.info](https://www.radio-browser.info))
 - Automatische Mixe nach Genre: jede Nacht neu aus dem, was hier läuft – mit Lieblingssongs und neuen Entdeckungen
   (Vorschläge über Deezer, optional Last.fm; abspielbar über YouTube oder Spotify)
+- Emby (optional): Videos und Musik vom eigenen Emby-Server im gleichnamigen Menü, einreihbar wie jeder andere Titel;
+  Formate, die Chrome nicht kennt (z. B. viele MKV), wandelt der Emby-Server um
 - Skins: JUKEBÜX, Retro 50er, 80er Synthwave, Swiss Edition, Kritzelbuch und Kritzelbuch Nacht
   (Wahl im Wartungsmenü oder in der Einrichtung)
 - Fernbedienung im Browser: `http://<IP-der-Jukebox>:8000/remote` – am PC wie auf dem Handy
   (eigene Handy-Ansicht mit Reitern unten)
+- Videos (YouTube, Emby) am Gerät im Vollbild, per Tipp aufs Video oder über die Fernbedienung
 - Bluetooth-Wächter, der die Stereoanlage verbunden hält
 - Bedienung per Touch oder mit Maus und Tastatur (Tastenkürzel, Bildschirmtastatur nur bei Touch)
 - Vollbild oder Fenster, umschaltbar im Wartungsmenü
@@ -27,6 +30,7 @@ Fernbedienung im Browser.
 | Spotify | Spotify-**Premium**-Konto und eine eigene, kostenlose Spotify-Entwickler-App (der Assistent erklärt die Schritte) |
 | YouTube | kostenloser API-Schlüssel von Google (optional) |
 | Last.fm | kostenloser API-Schlüssel für treffsicherere Mixe (optional) |
+| Emby | eigener Emby-Server im Heimnetz und ein lokaler Emby-Benutzer (optional) |
 | Lautsprecher | Bluetooth-Stereoanlage oder -Box (optional) |
 
 Spotify spielt nur in Google Chrome. Das Installationsskript richtet Chrome selbst ein.
@@ -57,8 +61,9 @@ Nach der Installation erscheint auf dem Bildschirm der **Einrichtungsassistent**
 2. Spotify-App anlegen (Client ID und Secret)
 3. Bei Spotify anmelden (nur direkt am Jukebox-Bildschirm möglich)
 4. YouTube-API-Schlüssel (und optional Last.fm-Schlüssel für die Mixe)
-5. Bluetooth-Lautsprecher suchen und koppeln
-6. Ordner für lokale Musik
+5. Emby-Server verbinden (optional; am besten mit einem eigenen Emby-Benutzer ohne Verwalterrechte)
+6. Bluetooth-Lautsprecher suchen und koppeln
+7. Ordner für lokale Musik
 
 Schlüssel auf dem Touchscreen abzutippen ist mühsam. Bequemer geht es am PC: Dort im Browser
 `http://<IP-der-Jukebox>:8000/setup` öffnen und den 6-stelligen Code eingeben, der auf dem
@@ -145,5 +150,5 @@ Copyright (c) 2026 Lomi0n. Ab Version 1.2.1 gilt die
 
 Versionen bis und mit 1.2.0 wurden unter der MIT-Lizenz veröffentlicht; für diese Versionen gilt sie weiter.
 Eingebundene Bibliotheken (z. B. React, FastAPI) stehen unter ihren eigenen Lizenzen.
-Spotify, YouTube, Deezer und Last.fm sind Marken ihrer jeweiligen Inhaber.
+Spotify, YouTube, Deezer, Last.fm und Emby sind Marken ihrer jeweiligen Inhaber.
 Die JUKEBÜX nutzt deren offizielle Schnittstellen und steht in keiner Verbindung zu ihnen.

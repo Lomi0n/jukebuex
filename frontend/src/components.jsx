@@ -9,7 +9,9 @@ export const trackKey = t => `${t.source}|${t.ref || t.url || t.title}`
 
 export function formatTime(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00'
-  return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
+  const pad = value => String(Math.floor(value)).padStart(2, '0')
+  if (seconds >= 3600) return `${Math.floor(seconds / 3600)}:${pad((seconds / 60) % 60)}:${pad(seconds % 60)}`
+  return `${Math.floor(seconds / 60)}:${pad(seconds % 60)}`
 }
 
 // Farbiger Platzhalter, solange ein Titel kein Cover hat
@@ -44,7 +46,7 @@ export function Cover({ track, size = 48, className = '' }) {
   )
 }
 
-const SOURCES = { local: 'Lokal', spotify: 'Spotify', youtube: 'YouTube', radio: 'Radio' }
+const SOURCES = { local: 'Lokal', spotify: 'Spotify', youtube: 'YouTube', radio: 'Radio', emby: 'Emby' }
 
 export function SourceBadge({ source }) {
   return <span className={`badge badge-${source}`}>{SOURCES[source] || source}</span>
@@ -68,7 +70,7 @@ export function TrackRow({ track, index, onPlay, onAdd, onNext, onRemove, handle
       </div>
       {tag && <em className="row-tag">{tag}</em>}
       <SourceBadge source={track.source} />
-      <span className="row-time">{track.duration ? formatTime(track.duration) : ''}</span>
+      <span className={`row-time ${track.duration >= 1200 ? 'long' : ''}`}>{track.duration ? formatTime(track.duration) : ''}</span>
       {fav && !noFavorite && (
         <button className={`icon-btn fav ${isFav ? 'on' : ''}`} onClick={e => fav.pick(track, e.currentTarget)}
           title="Zu Favoriten hinzufügen">

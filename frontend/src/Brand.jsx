@@ -83,7 +83,7 @@ export function useCoverColor(track) {
   const fallback = track ? hueColor(track) : null
   useEffect(() => {
     if (!track) { setColor(null); return }
-    if (!image || !image.startsWith('https://')) { setColor(fallback); return }
+    if (!image || !(image.startsWith('https://') || image.startsWith('/api/emby/image/'))) { setColor(fallback); return }
     let cancelled = false
     getJson(`/api/color?url=${encodeURIComponent(image)}`).then(result => {
       if (!cancelled) setColor(result?.color || fallback)

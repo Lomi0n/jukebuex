@@ -1,7 +1,7 @@
 # JUKEBÜX – Hinweise für Claude Code
 
 Selbstgebaute Jukebox für zu Hause: ein Ubuntu-Gerät mit Touchscreen läuft im Chrome-Vollbild
-und spielt Spotify, YouTube, Webradio und lokale Dateien über eine Bluetooth-Box. Gäste
+und spielt Spotify, YouTube, Webradio, Emby und lokale Dateien über eine Bluetooth-Box. Gäste
 wünschen sich Songs über die Fernbedienung im Browser (`http://<IP>:8000/remote`, auch Handy).
 Privates Projekt von Lomi0n, Repo https://github.com/Lomi0n/jukebuex, Lizenz PolyForm Strict 1.0.0.
 
@@ -22,6 +22,8 @@ Privates Projekt von Lomi0n, Repo https://github.com/Lomi0n/jukebuex, Lizenz Pol
   nur in `~/jukebox/backend/config.env` und werden im Einrichtungsassistenten eingegeben.
   `config.env`, `spotify_token.json` und andere Daten nie ausgeben, nie committen.
 - **Nur Heimnetz.** Port 8000 nicht ins Internet freigeben.
+- **Emby-Token** bleibt auf dem Server (`config.env`). Titel enthalten nur die Emby-ID; Medien laufen über
+  `/api/emby/media` und nur ans Gerät selbst, Stöbern und Cover auch an die Fernbedienung.
 - **Spotify-Zugriffstoken** bekommt nur das Gerät selbst (localhost), nie die Fernbedienung.
 - **Wartungsmenü und Systembefehle** nur am Gerät (`is_local(request)`).
 - **Sounds und Radiosender verwalten** nur über die Fernbedienung, nicht am Gerät.
@@ -45,9 +47,11 @@ backend/main.py             FastAPI-Server: Zustand, WebSocket /ws, alle /api-En
 backend/host.py             Plattform-Schicht, wählt host_linux.py
 backend/host_linux.py       Speicherorte und Systembefehle (Wartungsmenü, Neustart der Oberfläche)
 backend/mixer.py            Automatische Mixe nach Genre (Deezer, optional Last.fm)
+backend/emby.py             Emby: Anmeldung, Mediathek, Wiedergabe-Adressen, Weiterleitung
 frontend/src/App.jsx        Oberfläche: Gerät (/), Fernbedienung (/remote), Handy-Ansicht, Tastenkürzel
 frontend/src/jukebox.js     API, useJukebox-Hook (WebSocket), Skin/Hintergrund anwenden
-frontend/src/*Engine.jsx    Wiedergabe: Spotify Web Playback SDK, YouTube IFrame, Audio (lokal/Radio)
+frontend/src/*Engine.jsx    Wiedergabe: Spotify Web Playback SDK, YouTube IFrame, Audio (lokal/Radio), Emby (direkt oder HLS)
+frontend/src/videoDock.js   Video-Fenster andocken (YouTube und Emby)
 frontend/src/input.js       Erkennung Touch/Maus/Tastatur (Bildschirmtastatur nur bei Touch)
 frontend/src/skins.css      Skins über CSS-Variablen (:root[data-skin="…"])
 scripts/                    jukebox-kiosk, -restart, -stop, -update, -bluetooth, -check, -system

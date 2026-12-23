@@ -1,6 +1,6 @@
 # JUKEBÜX – © 2026 Lomi0n. PolyForm Strict License 1.0.0 (siehe LICENSE).
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Request
-from fastapi.responses import RedirectResponse, FileResponse
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Path as PathParam, Query, Request
+from fastapi.responses import RedirectResponse, FileResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -31,6 +31,7 @@ import urllib.parse
 import urllib.request
 import host       # Plattform-Schicht: Speicherorte und Systembefehle je Betriebssystem
 import mixer
+import emby as emby_api
 
 CONFIG_FILE = host.DATA_DIR / "config.env"
 VERSION_FILE = host.VERSION_FILE
@@ -59,14 +60,26 @@ def load_config():
     return config
 
 
+def app_version():
+    try:
+        return VERSION_FILE.read_text().strip()
+    except OSError:
+        return "dev"
+
+
+def emby_client(url, token="", user_id=""):
+    return emby_api.Emby(url, token, user_id, CONFIG.get("EMBY_DEVICE_ID") or "jukebuex", app_version())
+
+
 def apply_config():
     """Einstellungen (neu) übernehmen – nach der Einrichtung ohne Neustart."""
-    global CONFIG, YOUTUBE_API_KEY, SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, LASTFM_API_KEY
+    global CONFIG, YOUTUBE_API_KEY, SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, LASTFM_API_KEY, emby
     CONFIG = load_config()
     LASTFM_API_KEY = os.environ.get("LASTFM_API_KEY") or CONFIG.get("LASTFM_API_KEY")
     YOUTUBE_API_KEY = os.environ.get("YOUTUBE_API_KEY") or CONFIG.get("YOUTUBE_API_KEY")
     SPOTIFY_CLIENT_ID = os.environ.get("SPOTIFY_CLIENT_ID") or CONFIG.get("SPOTIFY_CLIENT_ID")
     SPOTIFY_CLIENT_SECRET = os.environ.get("SPOTIFY_CLIENT_SECRET") or CONFIG.get("SPOTIFY_CLIENT_SECRET")
+    emby = emby_client(CONFIG.get("EMBY_URL"), CONFIG.get("EMBY_TOKEN"), CONFIG.get("EMBY_USER_ID"))
 
 
 def save_config(updates):
@@ -96,13 +109,6 @@ def save_config(updates):
 apply_config()
 MUSIC_DIR = Path(CONFIG.get("MUSIC_DIR") or host.default_music_dir()).expanduser()
 MUSIC_DIR.mkdir(parents=True, exist_ok=True)
-
-
-def app_version():
-    try:
-        return VERSION_FILE.read_text().strip()
-    except OSError:
-        return "dev"
 
 
 app = FastAPI(title="JUKEBÜX")
@@ -144,7 +150,8 @@ background = {"file": None, "version": 0, "dim": 55, "blur": 0, **_saved.get("ba
 # Webradio: gespeicherte Sender, gewählter Sender, Lückenfüller an/aus
 radio = {"stations": [], "station_id": None, "on": False, **_saved.get("radio", {})}
 # Nach einem Neustart pausiert starten, damit nicht plötzlich Musik losgeht
-playback = {"paused": bool(current), "volume": _saved.get("volume", 80), "position": 0.0, "duration": 0.0}
+playback = {"paused": bool(current), "volume": _saved.get("volume", 80), "position": 0.0, "duration": 0.0,
+            "fullscreen": False}     # Video am Gerät im Vollbild (bleibt, solange Videos folgen)
 connections: List[WebSocket] = []
 
 
@@ -185,12 +192,13 @@ PLAYS_LIMIT = 3000
 class Track(BaseModel):
     title: str
     artist: str = "Unbekannter Interpret"
-    source: str = "local"          # local | spotify | youtube | radio
+    source: str = "local"          # local | spotify | youtube | radio | emby
     url: Optional[str] = None      # Audiodatei (lokal) oder Radiostream
-    ref: Optional[str] = None      # Spotify-URI, YouTube-Video-ID oder Sender-ID
+    ref: Optional[str] = None      # Spotify-URI, YouTube-Video-ID, Sender-ID oder Emby-ID
     image: Optional[str] = None    # Cover-Bild
     album: Optional[str] = None
     duration: Optional[float] = None
+    kind: Optional[str] = None     # Emby: audio | musicvideo | video
 
 
 class BulkTracks(BaseModel):
@@ -247,6 +255,8 @@ def drop_connection(connection):
 
 async def broadcast(message=None, exclude=None):
     if message is None:
+        # Vollbild bleibt über mehrere Videos (z. B. Serienfolgen) bestehen und endet bei Musik oder Stille
+        playback["fullscreen"] = playback["fullscreen"] and is_video(current)
         save_data()  # jede Änderung am Wiedergabe-Stand sofort speichern
         schedule_pending()
         message = state()
@@ -269,6 +279,8 @@ def record_play(track, skipped):
     wer früher «Weiter» drückt, überspringt ihn."""
     if not track or is_radio(track) or not track.get("title"):
         return
+    if track.get("source") == "emby" and track.get("kind") == "video":
+        return   # Filme und Serien gehören nicht ins Hörprofil für die Mixe
     position = playback["position"]
     duration = track.get("duration") or playback["duration"] or 0
     heard = position >= 30 or (duration and position >= duration * 0.5)
@@ -503,6 +515,7 @@ def info():
         "remote_url": f"http://{ip}:{PORT}/remote",
         "youtube": bool(YOUTUBE_API_KEY),
         "spotify": spotify_configured(),
+        "emby": emby.configured,
         "name": CONFIG.get("JUKEBOX_NAME") or DEFAULT_NAME,
         "subtitle": CONFIG.get("JUKEBOX_SUBTITLE") or "",
         "skin": current_skin(),
@@ -685,6 +698,23 @@ async def toggle():
         return state()
     if queue or radio["on"] or mixes["filler_id"]:
         return await advance(skipped=False)
+    return state()
+
+
+def is_video(track):
+    source = (track or {}).get("source")
+    return source == "youtube" or (source == "emby" and track.get("kind") != "audio")
+
+
+class Fullscreen(BaseModel):
+    on: bool
+
+
+@app.post("/api/fullscreen")
+async def set_fullscreen(body: Fullscreen):
+    """Laufendes Video am Gerät im Vollbild zeigen – vom Gerät und von der Fernbedienung aus."""
+    playback["fullscreen"] = body.on and is_video(current)
+    await broadcast()
     return state()
 
 
@@ -1441,13 +1471,17 @@ def vibrant_color(data):
 @app.get("/api/color")
 def cover_color(url: str):
     host = urllib.parse.urlparse(url).hostname or ""
-    if not url.startswith("https://") or not host.endswith(COVER_HOSTS):
-        raise HTTPException(400, "Nur Cover von Spotify oder YouTube")
+    emby_cover = EMBY_COVER.match(url)
+    if not emby_cover and (not url.startswith("https://") or not host.endswith(COVER_HOSTS)):
+        raise HTTPException(400, "Nur Cover von Spotify, YouTube oder Emby")
     if url in _color_cache:
         return {"color": _color_cache[url]}
     try:
-        with urllib.request.urlopen(url, timeout=6) as response:
-            data = response.read(4 * 1024 * 1024)
+        if emby_cover:
+            data, _ = emby_picture(*emby_cover.groups(), width=200)
+        else:
+            with urllib.request.urlopen(url, timeout=6) as response:
+                data = response.read(4 * 1024 * 1024)
         color = vibrant_color(data)
     except Exception:
         color = None
@@ -1552,7 +1586,7 @@ async def bluetooth_reconnect():
 
 SPOTIFY_ID_PATTERN = r"^[0-9a-fA-F]{32}$"
 YOUTUBE_KEY_PATTERN = r"^[A-Za-z0-9_\-]{30,60}$"
-SETUP_STEPS = 6
+SETUP_STEPS = 7
 
 
 def new_setup_code():
@@ -1603,6 +1637,7 @@ def setup_status(request: Request):
                     "redirect_uri": SPOTIFY_REDIRECT_URI},
         "youtube": {"configured": bool(YOUTUBE_API_KEY), "key": masked(YOUTUBE_API_KEY)},
         "lastfm": {"configured": bool(LASTFM_API_KEY), "key": masked(LASTFM_API_KEY)},
+        "emby": {"configured": emby.configured, "url": CONFIG.get("EMBY_URL"), "user": CONFIG.get("EMBY_USER")},
         "bluetooth": {**bluetooth_message(), "task": bt_task_view()},
         "music": {"dir": str(MUSIC_DIR), "tracks": len(library)},
         "version": app_version(),
@@ -1772,6 +1807,42 @@ def setup_lastfm(body: SetupLastfm, request: Request):
         raise HTTPException(400, "Last.fm hat den Schlüssel abgelehnt. Bitte den «API key» (nicht das «Shared secret») kopieren.")
     save_config({"LASTFM_API_KEY": key})
     return {"status": "ok"}
+
+
+class SetupEmby(BaseModel):
+    url: str = Field(min_length=1, max_length=200)
+    username: str = Field(min_length=1, max_length=100)
+    password: str = Field(default="", max_length=200)
+
+
+@app.post("/api/setup/emby")
+def setup_emby(body: SetupEmby, request: Request):
+    """Optional: am Emby-Server anmelden. Gespeichert wird nur das Zugriffstoken, nie das Passwort."""
+    require_setup(request)
+    if not CONFIG.get("EMBY_DEVICE_ID"):
+        save_config({"EMBY_DEVICE_ID": f"jukebuex-{uuid4().hex[:12]}"})
+    previous = emby
+    try:
+        client = emby_client(emby_api.normalize_url(body.url))
+        name = client.login(body.username.strip(), body.password)
+    except emby_api.EmbyError as error:
+        raise HTTPException(error.status, str(error))
+    if not re.fullmatch(r"[\w.-]+", client.token) or not re.fullmatch(emby_api.ID_PATTERN, client.user_id):
+        raise HTTPException(502, "Der Emby-Server hat unerwartet geantwortet.")
+    if previous.configured and previous.token != client.token:
+        previous.logout()
+    save_config({"EMBY_URL": client.url, "EMBY_TOKEN": client.token, "EMBY_USER_ID": client.user_id,
+                 "EMBY_USER": re.sub(r"[\"'\r\n]", "", name)})
+    return {"status": "ok"}
+
+
+@app.delete("/api/setup/emby")
+def setup_emby_remove(request: Request):
+    require_setup(request)
+    if emby.configured:
+        emby.logout()
+    save_config({"EMBY_URL": None, "EMBY_TOKEN": None, "EMBY_USER_ID": None, "EMBY_USER": None})
+    return {"status": "removed"}
 
 
 class SetupSpeaker(BaseModel):
@@ -2040,6 +2111,115 @@ def search(q: str = "", sources: str = "local"):
     if "spotify" in wanted:
         result["spotify"], result["spotify_albums"] = spotify_search(q) if q else ([], [])
     return result
+
+
+# ---------- Emby ----------
+# Stöbern dürfen alle, Bild und Ton bekommt nur das Gerät selbst. Das Zugriffstoken verlässt den
+# Server nie: Titel enthalten nur die Emby-ID, Cover und Medien laufen über die Weiterleitung hier.
+
+EMBY_COVER = re.compile(r"^/api/emby/image/([0-9A-Za-z-]{1,64})\?kind=(Primary|Thumb)&tag=([0-9A-Za-z_-]{1,100})$")
+emby_sessions = {}     # play_id -> Umwandlung auf dem Emby-Server
+
+
+def emby_run(func, *args, **kwargs):
+    if not emby.configured:
+        raise HTTPException(409, "Emby ist nicht eingerichtet.")
+    try:
+        return func(*args, **kwargs)
+    except emby_api.EmbyError as error:
+        raise HTTPException(error.status, str(error))
+
+
+@app.get("/api/emby/items")
+def emby_items(kind: str = Query(pattern="^(video|series|episode|album|playlist|song)$"),
+               q: str = Query("", max_length=200), start: int = Query(0, ge=0)):
+    return emby_run(emby.browse, kind, q.strip(), start)
+
+
+@app.get("/api/emby/collection/{kind}/{item_id}")
+def emby_collection(kind: str = PathParam(pattern="^(album|series|playlist)$"),
+                    item_id: str = PathParam(pattern=emby_api.ID_PATTERN)):
+    return emby_run(emby.collection, kind, item_id)
+
+
+def emby_picture(item_id, kind, tag, width=640):
+    with emby.open(f"/Items/{item_id}/Images/{kind}", {"tag": tag, "maxWidth": width, "quality": 85}) as response:
+        return response.read(8 * 1024 * 1024), response.headers.get_content_type()
+
+
+@app.get("/api/emby/image/{item_id}")
+def emby_image(item_id: str = PathParam(pattern=emby_api.ID_PATTERN),
+               kind: str = Query("Primary", pattern="^(Primary|Thumb)$"),
+               tag: str = Query("", pattern=r"^[0-9A-Za-z_-]{0,100}$")):
+    if not emby.configured:
+        raise HTTPException(404, "Kein Bild")
+    try:
+        data, media_type = emby_picture(item_id, kind, tag)
+    except OSError:
+        raise HTTPException(404, "Kein Bild")
+    if media_type not in ("image/jpeg", "image/png", "image/webp", "image/gif"):
+        raise HTTPException(404, "Kein Bild")
+    return Response(data, media_type=media_type, headers={"Cache-Control": "max-age=604800"})
+
+
+def require_player(request: Request):
+    if not is_local(request):
+        raise HTTPException(403, "Nur für das Jukebox-Gerät")
+
+
+@app.get("/api/emby/playback/{item_id}")
+def emby_playback(request: Request, item_id: str = PathParam(pattern=emby_api.ID_PATTERN)):
+    """Abspieladresse für den aktuellen Titel: Originaldatei oder von Emby umgewandelt (HLS)."""
+    require_player(request)
+    path, params, hls, session = emby_run(emby.playback, item_id)
+    if hls and current and current.get("ref") == item_id:
+        previous = emby_sessions.get(current["play_id"])
+        emby_sessions[current["play_id"]] = session
+        if previous:
+            emby.stop_encoding(previous)     # Player setzt nach einem Abbruch neu an
+    return {"url": f"/api/emby/media{path}?{urllib.parse.urlencode(params)}", "hls": hls}
+
+
+@app.post("/api/emby/ping/{play_id}")
+def emby_ping(play_id: str, request: Request):
+    require_player(request)
+    session = emby_sessions.get(play_id)
+    if session and emby.configured:
+        emby.ping(session)
+    return {"status": "ok"}
+
+
+@app.post("/api/emby/stop/{play_id}")
+def emby_stop(play_id: str, request: Request):
+    require_player(request)
+    session = emby_sessions.pop(play_id, None)
+    if session and emby.configured:
+        emby.stop_encoding(session)
+    return {"status": "ok"}
+
+
+@app.get("/api/emby/media/{path:path}")
+def emby_media(path: str, request: Request):
+    require_player(request)
+    if not emby.configured or not emby_api.MEDIA_PATH.match(path):
+        raise HTTPException(404, "Unbekannte Adresse")
+    params = [(k, v) for k, v in request.query_params.multi_items() if k.lower() != "api_key"]
+    wanted = {"Range": request.headers["range"]} if "range" in request.headers else {}
+    try:
+        # Umwandlung braucht am Anfang und nach dem Spulen etwas Zeit
+        response = emby.open(f"/{urllib.parse.quote(path)}", params, headers=wanted, timeout=90)
+    except urllib.error.HTTPError as error:
+        error.close()
+        raise HTTPException(error.code if error.code in (404, 416) else 502, f"Emby-Fehler {error.code}")
+    except OSError:
+        raise HTTPException(502, "Der Emby-Server ist nicht erreichbar.")
+    if path.lower().endswith(".m3u8"):
+        with response:
+            text = response.read().decode("utf-8", "replace")
+        return Response(emby_api.clean_playlist(text), media_type="application/vnd.apple.mpegurl",
+                        headers={"Cache-Control": "no-store"})
+    headers = {name: response.headers[name] for name in emby_api.PASS_HEADERS if response.headers.get(name)}
+    return StreamingResponse(emby_api.chunks(response), status_code=response.status, headers=headers)
 
 
 # ---------- Webradio ----------

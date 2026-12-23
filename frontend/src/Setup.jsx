@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Check, Copy, Bluetooth, Speaker, LoaderCircle, ChevronLeft, ChevronRight, Music2, KeyRound,
-  MonitorPlay, FolderOpen, Sparkles, Laptop, LogIn, Radar, TriangleAlert, PartyPopper, Lock
+  MonitorPlay, Clapperboard, FolderOpen, Sparkles, Laptop, LogIn, Radar, TriangleAlert, PartyPopper, Lock
 } from 'lucide-react'
 import { API, applySkin } from './jukebox'
 import { SkinPicker } from './Skins'
@@ -19,6 +19,7 @@ const STEPS = [
   { title: 'Spotify-App', icon: KeyRound },
   { title: 'Spotify-Anmeldung', icon: LogIn },
   { title: 'YouTube & Last.fm', icon: MonitorPlay },
+  { title: 'Emby', icon: Clapperboard },
   { title: 'Lautsprecher', icon: Speaker },
   { title: 'Musik & Fertig', icon: FolderOpen },
 ]
@@ -100,6 +101,7 @@ export default function SetupWizard({ onDevice }) {
     status.spotify.configured,
     status.spotify.connected,
     status.youtube.configured,
+    status.emby.configured,
     Boolean(status.bluetooth.mac),
     false,
   ]
@@ -152,8 +154,9 @@ export default function SetupWizard({ onDevice }) {
           {step === 1 && <StepSpotifyApp {...props} />}
           {step === 2 && <StepSpotifyLogin {...props} spotifyResult={spotifyResult} />}
           {step === 3 && <StepYouTube {...props} />}
-          {step === 4 && <StepSpeaker {...props} />}
-          {step === 5 && <StepFinish {...props} finish={finish} />}
+          {step === 4 && <StepEmby {...props} />}
+          {step === 5 && <StepSpeaker {...props} />}
+          {step === 6 && <StepFinish {...props} finish={finish} />}
         </div>
       </main>
     </div>
@@ -270,7 +273,7 @@ function StepWelcome({ status, onDevice, go }) {
     <>
       <h1>Willkommen bei der JUKEBÜX</h1>
       <p className="setup-lead">
-        In wenigen Schritten ist deine Jukebox bereit: Spotify, YouTube, Lautsprecher und lokale Musik.
+        In wenigen Schritten ist deine Jukebox bereit: Spotify, YouTube, Emby, Lautsprecher und lokale Musik.
         Jeder Schritt lässt sich überspringen und später im Wartungsmenü ändern
         (Logo oben links 2&nbsp;Sekunden gedrückt halten).
       </p>
@@ -483,6 +486,59 @@ function LastfmKey({ status, onDevice, refresh }) {
   )
 }
 
+function StepEmby({ status, onDevice, go, refresh }) {
+  const { configured, url: savedUrl, user } = status.emby
+  const [url, setUrl] = useState(savedUrl || '')
+  const [name, setName] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  const [ok, setOk] = useState(null)
+  async function run(method, body, message) {
+    setBusy(true); setError(null); setOk(null)
+    const result = await call(method, '/api/setup/emby', body)
+    setBusy(false)
+    if (result.error) { setError(result.error); return }
+    setOk(message)
+    setName(''); setPassword('')
+    await refresh()
+  }
+  const save = () => run('POST', { url, username: name, password }, 'Emby hat die Anmeldung bestätigt.')
+  return (
+    <>
+      <h1>Emby verbinden <small className="setup-tag">optional</small></h1>
+      <p className="setup-lead">
+        Hast du einen eigenen Emby-Server, spielt die JUKEBÜX Videos und Musik von dort ab.
+        Emby bekommt dafür einen eigenen Menüpunkt.
+      </p>
+      <ol className="setup-howto">
+        <li>Empfohlen: in Emby unter <b>Einstellungen → Benutzer</b> einen eigenen Benutzer für die Jukebox anlegen,
+          ohne Verwalterrechte und nur mit den gewünschten Bibliotheken. Gäste können alles abspielen, was dieser Benutzer sieht.</li>
+        <li>Adresse des Servers eintragen, z.&nbsp;B. <b>192.168.1.20</b> (ohne Angabe gilt Port 8096).</li>
+        <li>Mit dem lokalen Emby-Benutzer anmelden, nicht mit einem Emby-Connect-Konto. Das Passwort wird nicht gespeichert.</li>
+      </ol>
+      {configured && !ok && <Message ok={`Verbunden mit ${savedUrl} als ${user}. Zum Ändern einfach neu anmelden.`} />}
+      <div className="setup-fields">
+        <Field label="Server-Adresse" value={url} onChange={setUrl} onDevice={onDevice} mono maxLength={200} placeholder="192.168.1.20" />
+      </div>
+      <div className="setup-fields two">
+        <Field label="Benutzername" value={name} onChange={setName} onDevice={onDevice} maxLength={100} />
+        <Field label="Passwort" value={password} onChange={setPassword} onDevice={onDevice} secret maxLength={200} onEnter={save} />
+      </div>
+      <Message error={error} ok={ok} />
+      <div className="setup-inline">
+        <button className="setup-btn" onClick={save} disabled={busy || !url || !name}>
+          {busy ? <LoaderCircle className="spin" size={18} /> : <Check size={18} />} Anmelden & speichern
+        </button>
+        {configured && (
+          <button className="setup-btn ghost" onClick={() => run('DELETE', undefined, 'Emby ist getrennt.')} disabled={busy}>Verbindung trennen</button>
+        )}
+      </div>
+      <Nav back={() => go(3)} skip={configured ? null : () => go(5)} next={configured ? () => go(5) : null} />
+    </>
+  )
+}
+
 function StepSpeaker({ status, go, refresh }) {
   const bt = status.bluetooth
   const task = bt.task
@@ -555,7 +611,7 @@ function StepSpeaker({ status, go, refresh }) {
         Kein Bluetooth-Lautsprecher? Einfach überspringen – der Ton kommt dann aus dem eingestellten
         Ausgang des Geräts (Lautsprecher, Kopfhörer, HDMI).
       </p>
-      <Nav back={() => go(3)} skip={bt.mac ? null : () => go(5)} next={bt.mac ? () => go(5) : null} />
+      <Nav back={() => go(4)} skip={bt.mac ? null : () => go(6)} next={bt.mac ? () => go(6) : null} />
     </>
   )
 }
@@ -574,6 +630,7 @@ function StepFinish({ status, go, finish }) {
       : status.spotify.configured ? 'App eingerichtet, noch nicht angemeldet' : 'Übersprungen', status.spotify.connected],
     ['YouTube', status.youtube.configured ? 'Eingerichtet' : 'Übersprungen', status.youtube.configured],
     ['Last.fm (Mixe)', status.lastfm?.configured ? 'Eingerichtet' : 'Ohne – Mixe über Deezer', Boolean(status.lastfm?.configured)],
+    ['Emby', status.emby.configured ? `Verbunden (${status.emby.user})` : 'Übersprungen', status.emby.configured],
     ['Lautsprecher', status.bluetooth.mac ? (status.bluetooth.name || status.bluetooth.mac) : 'Übersprungen', Boolean(status.bluetooth.mac)],
     ['Lokale Musik', `${status.music.tracks} Titel`, status.music.tracks > 0],
   ]
@@ -598,7 +655,7 @@ function StepFinish({ status, go, finish }) {
         </div>
       </div>
       <Message error={error} />
-      <Nav back={() => go(4)} next={run} nextLabel="Fertig – Jukebox starten" busy={busy} />
+      <Nav back={() => go(5)} next={run} nextLabel="Fertig – Jukebox starten" busy={busy} />
     </>
   )
 }

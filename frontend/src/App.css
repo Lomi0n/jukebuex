@@ -711,3 +711,26 @@ html[data-pointer="mouse"] .queue-panel .row:not(:hover):not(:focus-within):not(
   .sidebar-foot { gap: 6px; }
   .status-row { min-height: 30px; }
 }
+
+/* Vollbild-Knopf der Fernbedienung: auf dem Handy steht er schon beschriftet darüber */
+.is-phone .pb-full { display: none; }
+
+/* ---------- Emby ---------- */
+.badge-emby { background: #52b54b22; color: #6fd367; }
+.emby h2 { font-size: 21px; margin: 22px 0 12px; }
+.emby > h1 { margin-bottom: 16px; }
+.emby-videos { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px 14px; }
+.emby-video { min-width: 0; }
+.emby-thumb { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; border-radius: 12px; overflow: hidden; background: var(--panel-2); }
+.emby-thumb .cover { width: 100% !important; height: 100% !important; border-radius: 0; object-fit: cover; }
+.emby-thumb em { position: absolute; right: 8px; bottom: 8px; padding: 2px 7px; border-radius: 6px; background: #000b; color: #fff; font-size: 12px; font-style: normal; font-weight: 700; }
+.emby-play { position: absolute; left: 10px; bottom: 10px; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
+.emby-line { display: flex; align-items: center; gap: 2px; margin-top: 8px; }
+.emby-line .row-info { flex: 1; min-width: 0; }
+.emby-more { margin: 14px 0 6px; }
+.emby-media { width: 100%; height: 100%; display: block; background: #000; }
+.skip-text { margin: 0; }
+.row-time.long { width: auto; }
+.queue-panel .row-time.long { display: block; color: var(--warn); }
+.is-phone .row-time.long { display: block; }
+.is-phone .emby-videos { grid-template-columns: minmax(0, 1fr); }

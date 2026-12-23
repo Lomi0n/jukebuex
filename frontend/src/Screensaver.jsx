@@ -1,7 +1,7 @@
 /* JUKEBÜX – © 2026 Lomi0n. PolyForm Strict License 1.0.0 (siehe LICENSE). */
 import { useEffect, useRef, useState } from 'react'
 import { Music2 } from 'lucide-react'
-import { getJson, branding } from './jukebox'
+import { getJson, branding, isVideo } from './jukebox'
 import { Cover, SourceBadge, formatTime } from './components'
 
 // Bildschirmschoner für das Surface: nach einigen Minuten ohne Berührung
@@ -56,7 +56,7 @@ export default function Screensaver({ jb }) {
   }, [active])
 
   // Läuft ein YouTube-Video, ist das Video selbst der Blickfang – dann kein Bildschirmschoner
-  const videoPlaying = current?.source === 'youtube' && playing
+  const videoPlaying = isVideo(current) && playing
 
   useEffect(() => {
     const timer = setInterval(() => {

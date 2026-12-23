@@ -4,9 +4,9 @@ import {
   Disc3, Search, HardDrive, ListMusic, Play, Pause, SkipBack, SkipForward,
   Volume2, VolumeX, Laptop, MonitorSpeaker, History as HistoryIcon, X,
   LibraryBig, ListStart, Shuffle, ArrowLeft, Heart, Star, Link2, ListVideo, CircleDot,
-  Bluetooth, BluetoothConnected, BluetoothOff, Server, Radio as RadioIcon, Power, Repeat, Menu, ChevronRight
+  Bluetooth, BluetoothConnected, BluetoothOff, Server, Radio as RadioIcon, Power, Repeat, Menu, ChevronRight, Clapperboard, Maximize2, Minimize2
 } from 'lucide-react'
-import { useJukebox, actions, radioActions, getJson, getResult, API, branding, applySkin } from './jukebox'
+import { useJukebox, actions, radioActions, getJson, getResult, API, branding, applySkin, isVideo, isLongVideo } from './jukebox'
 import AudioEngine from './AudioEngine'
 import YouTubeEngine from './YouTubeEngine'
 import SpotifyEngine from './SpotifyEngine'
@@ -24,6 +24,8 @@ import Screensaver from './Screensaver'
 import { Logo, Equalizer, Splash, useCoverColor, COPYRIGHT } from './Brand'
 import { useFavorites as useContextFavorites } from './components'
 import SetupWizard, { SetupNotice } from './Setup'
+import EmbyEngine from './EmbyEngine'
+import { EmbyView, SkipDialog } from './Emby'
 import './App.css'
 
 // Surface:       http://localhost:8000/          (spielt ab, Vollbild)
@@ -90,6 +92,14 @@ function JukeboxApp({ info }) {
   const [bgDialog, setBgDialog] = useState(false)   // Dialog «Eigener Hintergrund»
   const coverColor = useCoverColor(jb.current)        // Grundfarbe aus dem aktuellen Cover
   const phone = useIsPhone()
+  const [embyCollection, setEmbyCollection] = useState(null)   // geöffnetes Album, Serie oder Playlist
+  const [askSkip, setAskSkip] = useState(null)        // play_id des langen Videos, das übersprungen werden soll
+
+  // «Weiter»: bei langen Videos vorher nachfragen
+  function next() {
+    if (isLongVideo(jb.current, jb.duration)) setAskSkip(jb.current.play_id)
+    else actions.next()
+  }
 
   // Für die Sterne: welche Titel stecken in irgendeiner Favoritenliste?
   const favorites = useMemo(() => ({
@@ -144,6 +154,7 @@ function JukeboxApp({ info }) {
   function navigate(key) {
     if (key === 'spotify') setCollection(null)
     if (key === 'favorites') setFavOpenId(null)
+    if (key === 'emby') setEmbyCollection(null)
     setView(key)
     if (phone) document.querySelector('.main')?.scrollTo(0, 0)
   }
@@ -164,11 +175,11 @@ function JukeboxApp({ info }) {
 
   // Tastenkürzel (echte Tastatur): Leertaste, Pfeile, «/», Esc – F2 öffnet am Gerät das Wartungsmenü
   const keyState = useRef({})
-  keyState.current = { jb, navigate }
+  keyState.current = { jb, navigate, next }
   useEffect(() => {
     function onKey(event) {
       if (event.defaultPrevented || event.altKey || event.metaKey) return
-      const { jb, navigate } = keyState.current
+      const { jb, navigate, next } = keyState.current
       if (event.key === 'F2' && !IS_REMOTE) { event.preventDefault(); setAdmin(true); return }
       if (event.key === 'Escape') { closeTopmost(); return }
       if (event.ctrlKey || typingInField(event.target) || event.target?.type === 'range') return
@@ -177,7 +188,7 @@ function JukeboxApp({ info }) {
         case ' ':
           event.preventDefault(); actions.toggle(); break
         case 'ArrowRight':
-          event.preventDefault(); actions.next(); break
+          event.preventDefault(); next(); break
         case 'ArrowLeft':
           event.preventDefault(); actions.previous(); break
         case 'ArrowUp':
@@ -206,7 +217,7 @@ function JukeboxApp({ info }) {
 
   return (
     <FavoritesContext.Provider value={favorites}>
-    <div className={`shell ${IS_REMOTE ? 'is-remote' : 'is-surface'} ${phone ? 'is-phone' : ''} ${jb.current?.source === 'youtube' ? 'yt-active' : ''}`}
+    <div className={`shell ${IS_REMOTE ? 'is-remote' : 'is-surface'} ${phone ? 'is-phone' : ''} ${isVideo(jb.current) ? 'yt-active' : ''}`}
       style={coverColor ? { '--cover': coverColor } : undefined}>
       <div className="user-bg" aria-hidden="true" />
       {!IS_REMOTE && (
@@ -215,6 +226,7 @@ function JukeboxApp({ info }) {
           <YouTubeEngine jb={jb} />
           <SpotifyEngine jb={jb} connected={Boolean(spotify?.connected)} onError={setSpotifyError} />
           <SoundEngine jb={jb} />
+          {info.emby && <EmbyEngine jb={jb} notify={notify} />}
         </>
       )}
 
@@ -225,10 +237,10 @@ function JukeboxApp({ info }) {
 
       <main className="main">
         {view === 'now' && <NowPlaying jb={jb} enqueue={enqueue} goSearch={() => setView('search')}
-          controls={phone && <PlayerBar jb={jb} />} />}
+          controls={phone && <PlayerBar jb={jb} onNext={next} />} />}
         {phone && view === 'queue' && <QueuePanel jb={jb} />}
         {phone && view === 'more' && (
-          <MoreView navigate={navigate} spotify={spotify} connected={jb.connected} bluetooth={jb.bluetooth}
+          <MoreView info={info} navigate={navigate} spotify={spotify} connected={jb.connected} bluetooth={jb.bluetooth}
             onSecret={() => setBgDialog(true)} />
         )}
         {/* Suche bleibt im Hintergrund erhalten, damit Suchbegriff und Treffer nicht verloren gehen */}
@@ -241,6 +253,12 @@ function JukeboxApp({ info }) {
           <FavoritesView lists={jb.favorites} mixes={jb.mixes} current={jb.current} openId={favOpenId} setOpenId={setFavOpenId}
             enqueue={enqueue} enqueueMany={enqueueMany} notify={notify} />
         )}
+        {/* Bleibt hinter einem geöffneten Album erhalten, damit Suche und Position nicht verloren gehen */}
+        {view === 'emby' && <EmbyView active={!embyCollection} enqueue={enqueue} open={setEmbyCollection} />}
+        {view === 'emby' && embyCollection && (
+          <CollectionView collection={embyCollection} onBack={() => setEmbyCollection(null)}
+            enqueue={enqueue} enqueueMany={enqueueMany} />
+        )}
         {view === 'radio' && <RadioView jb={jb} notify={notify} />}
         {view === 'sounds' && <SoundsView jb={jb} notify={notify} />}
         {view === 'spotify' && (
@@ -252,19 +270,20 @@ function JukeboxApp({ info }) {
 
       {phone ? (
         <>
-          {view !== 'now' && <MiniPlayer jb={jb} onOpen={() => navigate('now')} />}
+          {view !== 'now' && <MiniPlayer jb={jb} onNext={next} onOpen={() => navigate('now')} />}
           <PhoneTabs view={view} navigate={navigate} queueCount={jb.queue.length} />
         </>
       ) : (
         <>
           <QueuePanel jb={jb} />
-          <PlayerBar jb={jb} />
+          <PlayerBar jb={jb} onNext={next} />
         </>
       )}
 
       {picker && <FavoritePicker track={picker.track} anchor={picker.anchor} lists={jb.favorites}
         notify={notify} onClose={() => setPicker(null)} />}
 
+      {askSkip && askSkip === jb.current?.play_id && <SkipDialog jb={jb} onClose={() => setAskSkip(null)} />}
       {admin && <AdminMenu onClose={() => setAdmin(false)} />}
       {IS_REMOTE && bgDialog && <BackgroundDialog background={jb.background} notify={notify} onClose={() => setBgDialog(false)} />}
       {!IS_REMOTE && <Screensaver jb={jb} />}
@@ -291,6 +310,7 @@ function Sidebar({ view, navigate, connected, spotify, spotifyError, onAdmin, bl
     ['sounds', CircleDot, 'Soundboard'],
     ...(spotify?.configured ? [['spotify', LibraryBig, 'Spotify']] : []),
     ['library', HardDrive, 'Lokale Musik'],
+    ...(info?.emby ? [['emby', Clapperboard, 'Emby']] : []),
   ]
 
   return (
@@ -337,7 +357,7 @@ function closeTopmost() {
 
 // ---------- Handy: Kopfzeile, Reiter, Mini-Player, «Mehr» ----------
 
-const MORE_VIEWS = ['radio', 'sounds', 'spotify', 'library', 'more']
+const MORE_VIEWS = ['radio', 'sounds', 'spotify', 'library', 'emby', 'more']
 
 function PhoneHeader({ info, connected }) {
   return (
@@ -378,7 +398,7 @@ function PhoneTabs({ view, navigate, queueCount }) {
   )
 }
 
-function MiniPlayer({ jb, onOpen }) {
+function MiniPlayer({ jb, onNext, onOpen }) {
   const { current, playing, position, duration } = jb
   const progress = current?.source !== 'radio' && duration ? Math.min(100, (position / duration) * 100) : 0
   return (
@@ -397,19 +417,20 @@ function MiniPlayer({ jb, onOpen }) {
       <button className="pb-play mini-play" onClick={actions.toggle} aria-label="Play/Pause">
         {playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
       </button>
-      <button className="icon-btn" onClick={actions.next} aria-label="Weiter"><SkipForward size={22} fill="currentColor" /></button>
+      <button className="icon-btn" onClick={onNext} aria-label="Weiter"><SkipForward size={22} fill="currentColor" /></button>
       <i className="mini-progress" style={{ width: `${progress}%` }} />
     </footer>
   )
 }
 
-function MoreView({ navigate, spotify, connected, bluetooth, onSecret }) {
+function MoreView({ info, navigate, spotify, connected, bluetooth, onSecret }) {
   const secretTap = useSecretTaps(onSecret)
   const items = [
     ['radio', RadioIcon, 'Radio', 'Sender abspielen, suchen und hinzufügen'],
     ['sounds', CircleDot, 'Soundboard', 'Kurze Sounds abspielen und hochladen'],
     ...(spotify?.configured ? [['spotify', LibraryBig, 'Spotify', 'Playlists und Alben der Jukebox']] : []),
     ['library', HardDrive, 'Lokale Musik', 'Dateien auf der Jukebox'],
+    ...(info?.emby ? [['emby', Clapperboard, 'Emby', 'Videos und Musik vom Emby-Server']] : []),
   ]
   return (
     <div className="more">
@@ -504,15 +525,15 @@ function NowPlaying({ jb, enqueue, goSearch, controls }) {
     )
   }
 
-  // Auf dem Surface wird bei YouTube das Video statt des Covers gezeigt
-  const showVideo = !IS_REMOTE && current.source === 'youtube'
+  // Auf dem Surface wird bei YouTube und Emby das Video statt des Covers gezeigt
+  const showVideo = !IS_REMOTE && isVideo(current)
   if (current.source === 'radio') return <NowPlayingRadio jb={jb} enqueue={enqueue} controls={controls} />
 
   return (
     <div className="now">
       <div key={current.play_id} className={`now-hero ${showVideo ? 'with-video' : ''}`}>
         {showVideo
-          ? <div id="yt-slot" className="video-slot" />
+          ? <div id="video-slot" className="video-slot" />
           : <Cover track={current} size={300} className={`now-cover ${playing ? 'is-playing' : ''}`} />}
         <div className="now-text">
           <span className="eyebrow"><Equalizer playing={playing} /> {playing ? 'Jetzt läuft' : 'Pausiert'}
@@ -523,6 +544,11 @@ function NowPlaying({ jb, enqueue, goSearch, controls }) {
           <div className="now-meta">
             <SourceBadge source={current.source} />
             <FavoriteButton track={current} />
+            {IS_REMOTE && isVideo(current) && (
+              <button className={`btn-secondary ${jb.fullscreen ? 'active' : ''}`} onClick={() => actions.fullscreen(!jb.fullscreen)}>
+                {jb.fullscreen ? <><Minimize2 size={17} /> Vollbild beenden</> : <><Maximize2 size={17} /> Vollbild</>}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -825,7 +851,8 @@ function CollectionView({ collection, onBack, enqueue, enqueueMany }) {
   const labels = { playlist: 'Playlist', album: 'Album', saved: 'Lieblingssongs', ytplaylist: 'YouTube-Playlist' }
 
   useEffect(() => {
-    const path = collection.type === 'saved' ? '/api/spotify/saved'
+    const path = collection.path ? collection.path
+      : collection.type === 'saved' ? '/api/spotify/saved'
       : collection.type === 'album' ? `/api/spotify/albums/${collection.id}`
       : collection.type === 'ytplaylist' ? `/api/youtube/playlist/${collection.id}`
       : `/api/spotify/playlists/${collection.id}`
@@ -840,14 +867,14 @@ function CollectionView({ collection, onBack, enqueue, enqueueMany }) {
   return (
     <div className="collection">
       <button className="back" onClick={onBack}>
-        <ArrowLeft size={20} /> {collection.from === 'search' ? 'Zurück zur Suche' : 'Spotify-Mediathek'}
+        <ArrowLeft size={20} /> {collection.backLabel || (collection.from === 'search' ? 'Zurück zur Suche' : 'Spotify-Mediathek')}
       </button>
       <div className="collection-head">
         {collection.type === 'saved'
           ? <div className="cover liked-cover" style={{ width: 190, height: 190 }}><Heart size={70} fill="currentColor" /></div>
           : <Cover track={{ image: data?.image, title: collection.name }} size={190} />}
         <div className="collection-text">
-          <span className="eyebrow">{labels[collection.type]}</span>
+          <span className="eyebrow">{collection.label || labels[collection.type]}</span>
           <h1>{data?.name || collection.name}</h1>
           <p className="muted">
             {data?.subtitle}{data ? ` · ${tracks.length} Titel · ${totalMinutes} Min.` : ''}
@@ -936,7 +963,7 @@ function QueueList({ queue }) {
 
 // ---------- Player-Leiste (unten) ----------
 
-function PlayerBar({ jb }) {
+function PlayerBar({ jb, onNext }) {
   const { current, playing, position, duration, volume } = jb
   const volumeRef = useRef(null)
   useWheelValue(volumeRef, volume, jb.changeVolume)
@@ -960,7 +987,7 @@ function PlayerBar({ jb }) {
           <button className="pb-play" onClick={actions.toggle} aria-label="Play/Pause">
             {playing ? <Pause size={26} fill="currentColor" /> : <Play size={26} fill="currentColor" />}
           </button>
-          <button className="icon-btn" onClick={actions.next} aria-label="Weiter"><SkipForward size={24} fill="currentColor" /></button>
+          <button className="icon-btn" onClick={onNext} aria-label="Weiter"><SkipForward size={24} fill="currentColor" /></button>
         </div>
         {current?.source === 'radio' ? (
           <div className="pb-timeline pb-live">
@@ -978,6 +1005,12 @@ function PlayerBar({ jb }) {
       </div>
 
       <div className="pb-volume">
+        {IS_REMOTE && isVideo(current) && (
+          <button className={`icon-btn pb-full ${jb.fullscreen ? 'accent' : ''}`} onClick={() => actions.fullscreen(!jb.fullscreen)}
+            title={jb.fullscreen ? 'Vollbild auf der Jukebox beenden' : 'Auf der Jukebox im Vollbild zeigen'}>
+            {jb.fullscreen ? <Minimize2 size={21} /> : <Maximize2 size={21} />}
+          </button>
+        )}
         <button className="icon-btn" onClick={() => jb.changeVolume(volume > 0 ? 0 : 60)} aria-label="Stumm">
           {volume > 0 ? <Volume2 size={22} /> : <VolumeX size={22} />}
         </button>

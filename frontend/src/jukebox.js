@@ -72,8 +72,8 @@ export async function getJson(path) {
 }
 
 function trackData(track) {
-  const { title, artist, source, url, ref, image, album, duration } = track
-  return { title, artist, source, url, ref, image, album, duration }
+  const { title, artist, source, url, ref, image, album, duration, kind } = track
+  return { title, artist, source, url, ref, image, album, duration, kind }
 }
 
 export const actions = {
@@ -88,6 +88,7 @@ export const actions = {
   toggle: () => request('POST', '/api/toggle'),
   ended: playId => request('POST', `/api/ended/${playId}`),
   volume: volume => request('POST', '/api/volume', { volume }),
+  fullscreen: on => request('POST', '/api/fullscreen', { on }),   // Video am Gerät
   seek: position => request('POST', '/api/seek', { position }),
   bluetoothReconnect: () => request('POST', '/api/bluetooth/reconnect'),
 }
@@ -162,6 +163,18 @@ export const mixActions = {
   block: (mix, track) => send('POST', `/api/mixes/${mix.id}/block/${track.id}`),
 }
 
+// Emby: Titel mit Bild (Film, Folge, Musikvideo) oder nur Ton
+export const isVideo = track => track?.source === 'youtube' || (track?.source === 'emby' && track.kind !== 'audio')
+// Ab dieser Länge fragt «Weiter» bei Emby-Videos nach
+const LONG_VIDEO = 20 * 60
+export const isLongVideo = (track, duration) =>
+  track?.source === 'emby' && isVideo(track) && (track.duration || duration || 0) >= LONG_VIDEO
+
+export const embyActions = {
+  ping: playId => request('POST', `/api/emby/ping/${playId}`),   // Umwandlung am Leben halten
+  stop: playId => request('POST', `/api/emby/stop/${playId}`),   // Umwandlung auf dem Emby-Server beenden
+}
+
 export const favoriteActions = {
   create: name => request('POST', '/api/favorites', { name }),
   rename: (list, name) => request('PATCH', `/api/favorites/${list.id}`, { name }),
@@ -179,6 +192,7 @@ export function useJukebox(isPlayer) {
   const [history, setHistory] = useState([])
   const [paused, setPaused] = useState(false)
   const [volume, setVolume] = useState(80)
+  const [fullscreen, setFullscreen] = useState(false)   // Video am Gerät im Vollbild
   const [position, setPosition] = useState(0)
   const [duration, setDuration] = useState(0)
   const [connected, setConnected] = useState(false)
@@ -202,6 +216,7 @@ export function useJukebox(isPlayer) {
       setHistory(msg.history || [])
       setPaused(Boolean(msg.paused))
       setVolume(msg.volume ?? 80)
+      setFullscreen(Boolean(msg.fullscreen))
       if (!isPlayer) {
         setPosition(msg.position || 0)
         setDuration(msg.duration || 0)
@@ -318,7 +333,7 @@ export function useJukebox(isPlayer) {
   }
 
   return {
-    queue, current, history, paused, volume, position, duration, connected, favorites,
+    queue, current, history, paused, volume, fullscreen, position, duration, connected, favorites,
     sounds, soundVolume, onSoundEvent, changeSoundVolume, bluetooth, radio, mixes, notice, background, libraryRev,
     playing: Boolean(current) && !paused,
     setPosition, setDuration, sendPosition, onSeek, changeVolume, seekTo,

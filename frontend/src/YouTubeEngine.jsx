@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Volume2, Maximize2, Minimize2 } from 'lucide-react'
 import { actions } from './jukebox'
+import { useVideoDock } from './videoDock'
 
 // Lädt die offizielle YouTube-IFrame-API (nur einmal)
 let apiPromise
@@ -30,7 +31,7 @@ export default function YouTubeEngine({ jb }) {
   const pausedRef = useRef(paused)
   const [ready, setReady] = useState(false)
   const [blocked, setBlocked] = useState(false)
-  const [big, setBig] = useState(false)      // Video im Vollbild
+  const big = current?.source === 'youtube' && jb.fullscreen   // auch über die Fernbedienung schaltbar
   const bigRef = useRef(false)
   bigRef.current = big
   currentRef.current = current
@@ -87,9 +88,6 @@ export default function YouTubeEngine({ jb }) {
     }, 3000)
   }
 
-  // Vollbild endet automatisch mit dem Titel: neuer Titel = wieder normale Ansicht
-  useEffect(() => { setBig(false) }, [playId, active])
-
   // Neuer Titel
   useEffect(() => {
     const player = playerRef.current
@@ -142,44 +140,14 @@ export default function YouTubeEngine({ jb }) {
     return () => clearInterval(timer)
   }, [ready, active, playId])
 
-  // Video-Fenster an den Platzhalter in "Jetzt läuft" andocken, sonst Mini-Player
-  useEffect(() => {
-    const dock = dockRef.current
-    if (!active) return
-    let frame
-    function follow() {
-      const slot = document.getElementById('yt-slot')
-      const main = document.querySelector('.main')
-      if (bigRef.current) {
-        dock.style.cssText = ''
-        dock.classList.remove('mini')
-      } else if (slot && main) {
-        const r = slot.getBoundingClientRect()
-        const m = main.getBoundingClientRect()
-        dock.classList.remove('mini')
-        Object.assign(dock.style, {
-          left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`,
-          clipPath: `inset(${Math.max(0, m.top - r.top)}px 0 ${Math.max(0, r.bottom - m.bottom)}px 0 round 14px)`,
-        })
-      } else {
-        dock.style.cssText = ''
-        dock.classList.add('mini')
-      }
-      frame = requestAnimationFrame(follow)
-    }
-    follow()
-    return () => {
-      cancelAnimationFrame(frame)
-      dock.style.cssText = ''
-    }
-  }, [active])
+  useVideoDock(dockRef, active, bigRef)
 
   return (
     <>
       <div ref={dockRef} className={`yt-dock ${active ? '' : 'hidden'} ${big ? 'fullscreen' : ''}`}>
         <div ref={containerRef} className="yt-frame" />
         {/* Durchsichtige Fläche über dem Video: Antippen = Vollbild ein/aus */}
-        <button className="yt-tap" onClick={() => setBig(b => !b)}
+        <button className="yt-tap" onClick={() => actions.fullscreen(!big)}
           aria-label={big ? 'Vollbild verlassen' : 'Video im Vollbild zeigen'}>
           <span className="yt-tap-icon">{big ? <Minimize2 size={22} /> : <Maximize2 size={20} />}</span>
         </button>
